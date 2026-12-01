@@ -1,0 +1,3607 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>Droptine — 3D Wilderness Hunting Simulation</title>
+    <style>
+        :root {
+            --bg-dark: #060c08;
+            --panel-bg: rgba(9, 17, 12, 0.88);
+            --border-forest: rgba(74, 222, 128, 0.28);
+            --accent-green: #22c55e;
+            --accent-amber: #f59e0b;
+            --accent-gold: #fde047;
+            --accent-red: #ef4444;
+            --text-main: #f0fdf4;
+            --text-muted: #94a3b8;
+        }
+
+        * {
+            box-sizing: border-box;
+            user-select: none;
+            -webkit-user-select: none;
+            margin: 0;
+            padding: 0;
+        }
+
+        html, body {
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            background-color: var(--bg-dark);
+            color: var(--text-main);
+            font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+        }
+
+        #gameCanvas {
+            position: fixed;
+            inset: 0;
+            width: 100%;
+            height: 100%;
+            display: block;
+            z-index: 1;
+            cursor: crosshair;
+            outline: none;
+        }
+
+        /* Top HUD Bar */
+        .hud-top {
+            position: fixed;
+            top: 10px;
+            left: 12px;
+            right: 12px;
+            z-index: 20;
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            justify-content: space-between;
+            gap: 8px;
+            pointer-events: none;
+            transition: opacity 0.25s ease;
+        }
+
+        .hud-top.hidden-ui,
+        .stealth-strip.hidden-ui,
+        .hud-bottom.hidden-ui {
+            opacity: 0;
+            pointer-events: none !important;
+        }
+
+        .hud-group {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            flex-wrap: wrap;
+            pointer-events: auto;
+        }
+
+        .pill {
+            background: var(--panel-bg);
+            border: 1px solid var(--border-forest);
+            border-radius: 10px;
+            padding: 6px 11px;
+            font-size: 0.78rem;
+            font-weight: 700;
+            display: flex;
+            align-items: center;
+            gap: 6px;
+            box-shadow: 0 4px 14px rgba(0, 0, 0, 0.5);
+            backdrop-filter: blur(6px);
+        }
+
+        .pill-title {
+            font-size: 0.88rem;
+            letter-spacing: 0.12em;
+            color: var(--accent-gold);
+            text-transform: uppercase;
+            border-color: rgba(253, 224, 71, 0.45);
+        }
+
+        .btn-hud {
+            background: rgba(15, 31, 21, 0.94);
+            color: #dcfce7;
+            border: 1px solid rgba(74, 222, 128, 0.4);
+            border-radius: 9px;
+            padding: 6px 11px;
+            font-size: 0.75rem;
+            font-weight: 700;
+            cursor: pointer;
+            transition: all 0.14s ease;
+            box-shadow: 0 3px 10px rgba(0, 0, 0, 0.45);
+        }
+
+        .btn-hud:hover {
+            background: rgba(34, 197, 94, 0.25);
+            border-color: #4ade80;
+            transform: translateY(-1px);
+        }
+
+        .btn-hud.active {
+            background: rgba(34, 197, 94, 0.35);
+            border-color: #fde047;
+            color: #fde047;
+        }
+
+        /* Stealth & Telemetry Strip */
+        .stealth-strip {
+            position: fixed;
+            top: 56px;
+            left: 12px;
+            z-index: 20;
+            display: flex;
+            flex-direction: column;
+            gap: 6px;
+            pointer-events: none;
+            transition: opacity 0.25s ease;
+        }
+
+        .meter-box {
+            background: var(--panel-bg);
+            border: 1px solid var(--border-forest);
+            border-radius: 9px;
+            padding: 5px 10px;
+            width: 194px;
+            font-size: 0.7rem;
+            font-weight: 700;
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.45);
+            backdrop-filter: blur(5px);
+        }
+
+        .meter-row {
+            display: flex;
+            justify-content: space-between;
+            margin-bottom: 3px;
+            color: #cbd5e1;
+        }
+
+        .meter-bar {
+            width: 100%;
+            height: 5px;
+            background: rgba(15, 23, 42, 0.9);
+            border-radius: 99px;
+            overflow: hidden;
+        }
+
+        .meter-fill {
+            height: 100%;
+            width: 25%;
+            background: #22c55e;
+            transition: width 0.12s ease, background-color 0.15s ease;
+        }
+
+        /* Center Notification Banner */
+        #toastBanner {
+            position: fixed;
+            top: 94px;
+            left: 50%;
+            transform: translateX(-50%);
+            z-index: 30;
+            background: rgba(8, 16, 11, 0.94);
+            border: 1px solid rgba(253, 224, 71, 0.55);
+            color: #fef08a;
+            padding: 8px 18px;
+            border-radius: 999px;
+            font-size: 0.82rem;
+            font-weight: 700;
+            letter-spacing: 0.03em;
+            box-shadow: 0 8px 24px rgba(0, 0, 0, 0.65);
+            opacity: 0;
+            pointer-events: none;
+            transition: opacity 0.2s ease, transform 0.2s ease;
+            text-align: center;
+            max-width: 92vw;
+        }
+
+        #toastBanner.show {
+            opacity: 1;
+            transform: translateX(-50%) translateY(4px);
+        }
+
+        /* Action Prompt (Claim Harvest / Spot) */
+        #actionPrompt {
+            position: fixed;
+            bottom: 98px;
+            left: 50%;
+            transform: translateX(-50%);
+            z-index: 25;
+            background: rgba(12, 24, 16, 0.95);
+            border: 1px solid #4ade80;
+            color: #f0fdf4;
+            padding: 8px 18px;
+            border-radius: 12px;
+            font-size: 0.84rem;
+            font-weight: 800;
+            box-shadow: 0 6px 20px rgba(0, 0, 0, 0.65);
+            display: none;
+            cursor: pointer;
+        }
+
+        /* Bottom Gear, Optional D-Pad & Rifle HUD */
+        .hud-bottom {
+            position: fixed;
+            bottom: 12px;
+            left: 12px;
+            right: 12px;
+            z-index: 20;
+            display: flex;
+            flex-wrap: wrap;
+            align-items: flex-end;
+            justify-content: space-between;
+            gap: 8px;
+            pointer-events: none;
+            transition: opacity 0.25s ease;
+        }
+
+        .bottom-left-cluster {
+            display: flex;
+            align-items: flex-end;
+            gap: 10px;
+            pointer-events: auto;
+        }
+
+        .dpad-widget {
+            display: grid;
+            grid-template-columns: repeat(3, 30px);
+            grid-template-rows: repeat(2, 30px);
+            gap: 3px;
+            background: rgba(8, 16, 11, 0.84);
+            border: 1px solid rgba(74, 222, 128, 0.3);
+            padding: 4px;
+            border-radius: 10px;
+            box-shadow: 0 4px 12px rgba(0, 0, 0, 0.45);
+        }
+
+        .dpad-btn {
+            background: rgba(20, 42, 28, 0.92);
+            border: 1px solid rgba(74, 222, 128, 0.35);
+            color: #dcfce7;
+            border-radius: 6px;
+            font-size: 0.72rem;
+            font-weight: 800;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            cursor: pointer;
+            touch-action: manipulation;
+        }
+
+        .dpad-btn:active,
+        .dpad-btn.pressed {
+            background: rgba(34, 197, 94, 0.45);
+            border-color: #fde047;
+            color: #fde047;
+        }
+
+        .gear-bar {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 5px;
+            max-width: 58vw;
+        }
+
+        .weapon-card {
+            background: var(--panel-bg);
+            border: 1px solid var(--border-forest);
+            border-radius: 12px;
+            padding: 8px 14px;
+            display: flex;
+            align-items: center;
+            gap: 14px;
+            pointer-events: auto;
+            box-shadow: 0 6px 20px rgba(0, 0, 0, 0.55);
+            backdrop-filter: blur(6px);
+        }
+
+        .ammo-shells {
+            display: flex;
+            gap: 4px;
+            align-items: flex-end;
+        }
+
+        .shell-icon {
+            width: 7px;
+            height: 22px;
+            border-radius: 3px 3px 1px 1px;
+            background: linear-gradient(180deg, #b45309 0%, #f59e0b 32%, #fde047 100%);
+            border: 1px solid #78350f;
+            transition: opacity 0.15s ease, transform 0.15s ease;
+        }
+
+        .shell-icon.spent {
+            opacity: 0.22;
+            transform: translateY(3px);
+        }
+
+        /* COTW-Style Translucent Left Sidebar Title Screen (Sweeping 3D Panorama Visible) */
+        .cotw-start-screen {
+            position: fixed;
+            inset: 0;
+            z-index: 999;
+            display: flex;
+            align-items: stretch;
+            justify-content: flex-start;
+            background: linear-gradient(90deg, rgba(5, 11, 7, 0.90) 0%, rgba(7, 15, 10, 0.72) 44%, rgba(7, 15, 10, 0.08) 100%);
+            pointer-events: auto;
+        }
+
+        .cotw-start-screen.hidden {
+            display: none !important;
+            pointer-events: none !important;
+        }
+
+        .cotw-sidebar {
+            width: min(460px, 92vw);
+            height: 100%;
+            padding: 32px 28px;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            border-right: 1px solid rgba(74, 222, 128, 0.28);
+            backdrop-filter: blur(6px);
+            overflow-y: auto;
+        }
+
+        .reserve-tag {
+            font-size: 0.72rem;
+            font-weight: 800;
+            letter-spacing: 0.24em;
+            color: #4ade80;
+            text-transform: uppercase;
+            margin-bottom: 4px;
+        }
+
+        .hero-title {
+            font-size: clamp(2.3rem, 4.8vw, 3.2rem);
+            font-weight: 900;
+            letter-spacing: 0.16em;
+            color: #fde047;
+            text-shadow: 0 4px 24px rgba(250, 204, 21, 0.35);
+            line-height: 1.05;
+        }
+
+        .reserve-subtitle {
+            font-size: 0.86rem;
+            font-weight: 700;
+            letter-spacing: 0.08em;
+            color: #86efac;
+            margin-top: 4px;
+            margin-bottom: 12px;
+            text-transform: uppercase;
+        }
+
+        .hero-sub {
+            color: #d1fae5;
+            font-size: 0.84rem;
+            line-height: 1.55;
+            margin-bottom: 14px;
+        }
+
+        .controls-card {
+            background: rgba(8, 16, 11, 0.82);
+            border: 1px solid rgba(74, 222, 128, 0.26);
+            border-radius: 12px;
+            padding: 12px 14px;
+            font-size: 0.78rem;
+            color: #dcfce7;
+            line-height: 1.72;
+            margin-bottom: 16px;
+        }
+
+        .btn-primary {
+            background: linear-gradient(135deg, #16a34a, #15803d);
+            color: #ffffff;
+            border: 1px solid #86efac;
+            border-radius: 12px;
+            padding: 14px 28px;
+            font-size: 1rem;
+            font-weight: 900;
+            letter-spacing: 0.1em;
+            cursor: pointer;
+            width: 100%;
+            box-shadow: 0 8px 24px rgba(22, 163, 74, 0.45);
+            transition: transform 0.14s ease, box-shadow 0.14s ease;
+        }
+
+        .btn-primary:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 12px 30px rgba(34, 197, 94, 0.65);
+        }
+
+        /* Modals */
+        .modal-backdrop {
+            position: fixed;
+            inset: 0;
+            z-index: 100;
+            background: rgba(4, 9, 6, 0.78);
+            backdrop-filter: blur(7px);
+            display: flex;
+            align-items: center;
+            justify-content: center;
+            padding: 16px;
+        }
+
+        .modal-backdrop.hidden {
+            display: none !important;
+            pointer-events: none !important;
+        }
+
+        .modal-box {
+            background: linear-gradient(165deg, rgba(13, 25, 17, 0.98), rgba(7, 14, 10, 0.99));
+            border: 1px solid rgba(74, 222, 128, 0.42);
+            border-radius: 18px;
+            padding: 22px 24px;
+            width: 100%;
+            max-width: 820px;
+            max-height: 90vh;
+            overflow-y: auto;
+            box-shadow: 0 24px 60px rgba(0, 0, 0, 0.85);
+        }
+
+        .lodge-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+            gap: 12px;
+            margin-top: 12px;
+        }
+
+        .shop-card {
+            background: rgba(15, 29, 20, 0.92);
+            border: 1px solid rgba(74, 222, 128, 0.25);
+            border-radius: 12px;
+            padding: 12px;
+            display: flex;
+            flex-direction: column;
+            justify-content: space-between;
+            gap: 8px;
+        }
+
+        .trophy-badge {
+            display: inline-block;
+            padding: 3px 10px;
+            border-radius: 999px;
+            font-size: 0.74rem;
+            font-weight: 900;
+            letter-spacing: 0.06em;
+            text-transform: uppercase;
+        }
+
+        .medal-Bronze { background: rgba(180, 83, 9, 0.35); color: #fdba74; border: 1px solid #d97706; }
+        .medal-Silver { background: rgba(148, 163, 184, 0.3); color: #f1f5f9; border: 1px solid #cbd5e1; }
+        .medal-Gold { background: rgba(202, 138, 4, 0.35); color: #fef08a; border: 1px solid #facc15; }
+        .medal-Diamond { background: rgba(6, 182, 212, 0.32); color: #a5f3fc; border: 1px solid #22d3ee; }
+
+        .harvest-layout {
+            display: grid;
+            grid-template-columns: 1fr 1.15fr;
+            gap: 16px;
+            margin-top: 12px;
+        }
+
+        @media (max-width: 680px) {
+            .harvest-layout {
+                grid-template-columns: 1fr;
+            }
+            .stealth-strip {
+                top: 94px;
+            }
+            .gear-bar {
+                max-width: 100%;
+            }
+        }
+    </style>
+</head>
+<body>
+    <!-- 3D Wilderness Viewport Canvas -->
+    <canvas id="gameCanvas" tabindex="0"></canvas>
+
+    <!-- Top Status & Quick Controls -->
+    <header class="hud-top hidden-ui" id="hudTop">
+        <div class="hud-group">
+            <div class="pill pill-title">🦌 DROPTINE</div>
+            <div class="pill"><span>💰</span><span id="hudCash">$1,250</span></div>
+            <div class="pill"><span>⭐</span><span id="hudLevel">Hunter Lvl 1 (0 XP)</span></div>
+            <div class="pill"><span>🌬️</span><span id="hudWind">Wind: 6 mph NE</span></div>
+            <div class="pill"><span>🌅</span><span id="hudTime">Golden Dawn (06:30)</span></div>
+        </div>
+        <div class="hud-group">
+            <button type="button" class="btn-hud" id="btnToggleGps">[M] Huntermate GPS</button>
+            <button type="button" class="btn-hud" id="btnTimeCycle">[L] Advance Time</button>
+            <button type="button" class="btn-hud" id="btnOpenLodge">[U] Lodge &amp; Trophies</button>
+            <button type="button" class="btn-hud" id="btnMute">🔊</button>
+        </div>
+    </header>
+
+    <!-- Left Stealth, Scent & Heart Rate Telemetry -->
+    <aside class="stealth-strip hidden-ui" id="stealthStrip">
+        <div class="meter-box">
+            <div class="meter-row"><span>👁️ VISIBILITY</span><span id="visVal">22%</span></div>
+            <div class="meter-bar"><div class="meter-fill" id="visBar"></div></div>
+        </div>
+        <div class="meter-box">
+            <div class="meter-row"><span>👣 NOISE</span><span id="noiseVal">15%</span></div>
+            <div class="meter-bar"><div class="meter-fill" id="noiseBar"></div></div>
+        </div>
+        <div class="meter-box">
+            <div class="meter-row"><span>🧪 SCENT MASK</span><span id="scentVal">Ready [G]</span></div>
+            <div class="meter-bar"><div class="meter-fill" id="scentBar" style="width:0%; background:#38bdf8;"></div></div>
+        </div>
+        <div class="meter-box">
+            <div class="meter-row"><span>🫁 LUNG STAMINA</span><span id="breathVal">100%</span></div>
+            <div class="meter-bar"><div class="meter-fill" id="breathBar" style="width:100%; background:#4ade80;"></div></div>
+        </div>
+    </aside>
+
+    <!-- Toast Notification Banner -->
+    <div id="toastBanner"></div>
+
+    <!-- Nearby Harvest / Spot Action Prompt -->
+    <div id="actionPrompt"></div>
+
+    <!-- Bottom Field Gear, Touch D-Pad & Rifle Telemetry -->
+    <footer class="hud-bottom hidden-ui" id="hudBottom">
+        <div class="bottom-left-cluster">
+            <!-- Optional Compact D-Pad for Touch / Click Movement -->
+            <div class="dpad-widget" title="Touch / Click Movement Pad (or use WASD)">
+                <div></div>
+                <button type="button" class="dpad-btn" data-key="w" aria-label="Move Forward">▲</button>
+                <div></div>
+                <button type="button" class="dpad-btn" data-key="a" aria-label="Strafe Left">◀</button>
+                <button type="button" class="dpad-btn" data-key="s" aria-label="Move Backward">▼</button>
+                <button type="button" class="dpad-btn" data-key="d" aria-label="Strafe Right">▶</button>
+            </div>
+
+            <div class="gear-bar">
+                <button type="button" class="btn-hud" id="btnScope">[Q/RMB] Scope</button>
+                <button type="button" class="btn-hud" id="btnZoomOut">[-] Zoom</button>
+                <button type="button" class="btn-hud" id="btnZoomIn">[+] Zoom</button>
+                <button type="button" class="btn-hud" id="btnBreath">[F] Breath &amp; X-Ray</button>
+                <button type="button" class="btn-hud" id="btnBino">[B] Binos</button>
+                <button type="button" class="btn-hud" id="btnSpot">[T] Spot</button>
+                <button type="button" class="btn-hud" id="btnCrouch">[C] Crouch</button>
+                <button type="button" class="btn-hud" id="btnAutoWalk">[X] Auto-Walk</button>
+                <button type="button" class="btn-hud" id="btnScent">[G] Scent</button>
+                <button type="button" class="btn-hud" id="btnCallBuck">[1] Buck</button>
+                <button type="button" class="btn-hud" id="btnCallElk">[2] Elk</button>
+                <button type="button" class="btn-hud" id="btnCallPred">[3] Pred</button>
+            </div>
+        </div>
+
+        <div class="weapon-card">
+            <div>
+                <div style="font-size:0.7rem; color:#94a3b8; font-weight:700;">EQUIPPED RIFLE (50m ZERO)</div>
+                <div style="font-size:0.9rem; font-weight:800; color:#fde047;" id="hudRifleName">.243 Ranger Bolt-Action</div>
+                <div style="font-size:0.72rem; color:#86efac;" id="hudRifleBallistics">Muzzle: 840 m/s • Scope: 2x–6x</div>
+            </div>
+            <div style="text-align:right;">
+                <div style="font-size:0.72rem; font-weight:800; color:#cbd5e1; margin-bottom:4px;" id="hudAmmoText">5 / 5 [R]</div>
+                <div class="ammo-shells" id="shellContainer"></div>
+            </div>
+        </div>
+    </footer>
+
+    <!-- ==========================================
+         COTW-STYLE RESERVE START OVERLAY (LIVE 3D PANORAMA BEHIND)
+         ========================================== -->
+    <div class="cotw-start-screen" id="startModal">
+        <div class="cotw-sidebar">
+            <div>
+                <div class="reserve-tag">SILVERTON ALPINE RESERVE • SECTOR 04</div>
+                <h1 class="hero-title">DROPTINE</h1>
+                <div class="reserve-subtitle">Call of the Timberline</div>
+                <p class="hero-sub">
+                    Inspired by <em>theHunter: Call of the Wild</em> &amp; <em>Classic</em> — stalk 6 detailed wilderness species across rolling 3D alpine meadows, lake basins, and timber ridges. Glass herds at Drink, Eat, and Rest Need Zones for <strong>Bronze, Silver, Gold, and Diamond</strong> trophies, including rare non-typical <strong>Droptine Bucks</strong>.
+                </p>
+
+                <div class="controls-card">
+                    <div><strong style="color:#fde047;">[WASD]</strong> Move &nbsp;•&nbsp; <strong style="color:#a7f3d0;">[Shift]</strong> Sprint &nbsp;•&nbsp; <strong style="color:#a7f3d0;">[C]</strong> Crouch &nbsp;•&nbsp; <strong style="color:#a7f3d0;">[X]</strong> Auto-Walk</div>
+                    <div><strong style="color:#38bdf8;">[Mouse Look / Click-Drag / Arrows / IJKL]</strong> Aim &amp; Look</div>
+                    <div><strong style="color:#4ade80;">[Left-Click / Space]</strong> Fire Rifle &nbsp;•&nbsp; <strong style="color:#fbbf24;">[Right-Click / Q / Z]</strong> BDC Scope (<strong style="color:#fbbf24;">Scroll / +/-</strong> 2x–12x)</div>
+                    <div><strong style="color:#f87171;">[F]</strong> Hold Breath &amp; Vital Organ X-Ray &nbsp;•&nbsp; <strong style="color:#22d3ee;">[B]</strong> Binoculars &nbsp;•&nbsp; <strong style="color:#22d3ee;">[T / E]</strong> Spot Trophy</div>
+                    <div><strong style="color:#38bdf8;">[G]</strong> Scent Spray &nbsp;•&nbsp; <strong style="color:#fde047;">[1/2/3]</strong> Calls &nbsp;•&nbsp; <strong style="color:#86efac;">[M]</strong> GPS &nbsp;•&nbsp; <strong style="color:#fde047;">[L]</strong> Time &nbsp;•&nbsp; <strong style="color:#fde047;">[U]</strong> Lodge</div>
+                </div>
+            </div>
+
+            <div>
+                <button type="button" class="btn-primary" id="btnStartHunt">ENTER RESERVE</button>
+                <div style="font-size:0.72rem; color:#94a3b8; text-align:center; margin-top:8px;">
+                    Click viewport to lock mouse • Drag or use Arrow keys anytime
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- ==========================================
+         HARVEST INSPECTION CARD MODAL
+         ========================================== -->
+    <div class="modal-backdrop hidden" id="harvestModal" style="z-index: 950;">
+        <div class="modal-box" style="max-width:740px;">
+            <div style="display:flex; justify-content:space-between; align-items:center; border-bottom:1px solid rgba(74,222,128,0.25); padding-bottom:10px;">
+                <div>
+                    <div style="font-size:0.74rem; color:#86efac; font-weight:800; letter-spacing:0.12em;">DROPTINE HARVEST REPORT</div>
+                    <h2 id="harvTitle" style="font-size:1.45rem; font-weight:900; color:#fde047;">Whitetail Buck</h2>
+                </div>
+                <div id="harvMedalBadge" class="trophy-badge medal-Gold">GOLD MEDAL</div>
+            </div>
+
+            <div class="harvest-layout">
+                <div style="background:rgba(8,15,10,0.95); border:1px solid rgba(74,222,128,0.28); border-radius:12px; padding:10px; text-align:center;">
+                    <div style="font-size:0.72rem; color:#94a3b8; font-weight:700; margin-bottom:6px;">ANATOMICAL SHOT &amp; ORGAN PENETRATION</div>
+                    <canvas id="harvestDiagram" width="300" height="210" style="width:100%; height:auto; border-radius:8px; background:#060c08;"></canvas>
+                </div>
+
+                <div style="display:flex; flex-direction:column; justify-content:space-between; gap:8px; font-size:0.84rem;">
+                    <div class="pill" style="justify-content:space-between;"><span>Trophy Score:</span><strong id="harvScore" style="color:#fde047;">178.4 pts</strong></div>
+                    <div class="pill" style="justify-content:space-between;"><span>Antler / Rack Class:</span><strong id="harvRack" style="color:#a7f3d0;">10-Point Typical</strong></div>
+                    <div class="pill" style="justify-content:space-between;"><span>Vital Organ Hit:</span><strong id="harvOrgan" style="color:#f87171;">Double Lung &amp; Heart</strong></div>
+                    <div class="pill" style="justify-content:space-between;"><span>Shot Distance:</span><strong id="harvDist" style="color:#38bdf8;">142.0 m</strong></div>
+                    <div class="pill" style="justify-content:space-between;"><span>Trophy Integrity:</span><strong id="harvIntegrity" style="color:#4ade80;">100% Ethical</strong></div>
+                    <div class="pill" style="justify-content:space-between;"><span>Harvest Payout:</span><strong id="harvPayout" style="color:#fde047;">+$680 &amp; +320 XP</strong></div>
+                </div>
+            </div>
+
+            <div style="margin-top:16px; display:flex; justify-content:flex-end; gap:10px;">
+                <button type="button" class="btn-primary" style="width:auto;" id="btnConfirmHarvest">TAXIDERMIZE &amp; CONTINUE [E]</button>
+            </div>
+        </div>
+    </div>
+
+    <!-- ==========================================
+         DROPTINE LODGE OUTFITTER & TROPHY WALL
+         ========================================== -->
+    <div class="modal-backdrop hidden" id="lodgeModal" style="z-index: 940;">
+        <div class="modal-box">
+            <div style="display:flex; justify-content:space-between; align-items:center; border-bottom:1px solid rgba(74,222,128,0.28); padding-bottom:10px;">
+                <div>
+                    <div style="font-size:0.74rem; color:#4ade80; font-weight:800; letter-spacing:0.12em;">DROPTINE TIMBER LODGE</div>
+                    <h2 style="font-size:1.45rem; font-weight:900; color:#fde047;">Outfitter Armory &amp; Trophy Wall</h2>
+                </div>
+                <div style="display:flex; align-items:center; gap:10px;">
+                    <div class="pill"><span>💰</span><span id="lodgeCash">$1,250</span></div>
+                    <button type="button" class="btn-hud" id="btnCloseLodge">Return to Hunt [U]</button>
+                </div>
+            </div>
+
+            <h3 style="margin-top:14px; font-size:0.95rem; color:#86efac; letter-spacing:0.06em;">OUTFITTER GEAR &amp; BALLISTICS UPGRADES</h3>
+            <div class="lodge-grid" id="shopGrid"></div>
+
+            <h3 style="margin-top:18px; font-size:0.95rem; color:#fde047; letter-spacing:0.06em;">TAXIDERMY TROPHY WALL (<span id="trophyCount">0</span> MOUNTS)</h3>
+            <div class="lodge-grid" id="trophyWallGrid"></div>
+        </div>
+    </div>
+
+    <script>
+        (function () {
+            "use strict";
+
+            // ==========================================
+            // 1. SYNTHESIZED WEB AUDIO ENGINE (ZERO EXTERNAL ASSETS)
+            // ==========================================
+            class WildernessAudio {
+                constructor() {
+                    this.ctx = null;
+                    this.muted = false;
+                }
+
+                init() {
+                    if (!this.ctx) {
+                        const AudioCtx = window.AudioContext || window.webkitAudioContext;
+                        if (AudioCtx) {
+                            this.ctx = new AudioCtx();
+                        }
+                    }
+                    if (this.ctx && this.ctx.state === "suspended") {
+                        this.ctx.resume().catch(function () {});
+                    }
+                }
+
+                toggleMute() {
+                    this.muted = !this.muted;
+                    return this.muted;
+                }
+
+                playRifleShot(powerMult) {
+                    if (this.muted || !this.ctx) return;
+                    const now = this.ctx.currentTime;
+
+                    const osc = this.ctx.createOscillator();
+                    const gain = this.ctx.createGain();
+                    osc.type = "sawtooth";
+                    osc.frequency.setValueAtTime(165 * (powerMult || 1), now);
+                    osc.frequency.exponentialRampToValueAtTime(28, now + 0.38);
+
+                    gain.gain.setValueAtTime(0.42, now);
+                    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.42);
+
+                    osc.connect(gain);
+                    gain.connect(this.ctx.destination);
+                    osc.start(now);
+                    osc.stop(now + 0.44);
+
+                    const bufferSize = Math.floor(this.ctx.sampleRate * 0.55);
+                    const buffer = this.ctx.createBuffer(1, bufferSize, this.ctx.sampleRate);
+                    const data = buffer.getChannelData(0);
+                    for (let i = 0; i < bufferSize; i++) {
+                        data[i] = (Math.random() * 2 - 1) * Math.exp(-i / (this.ctx.sampleRate * 0.14));
+                    }
+                    const noise = this.ctx.createBufferSource();
+                    noise.buffer = buffer;
+
+                    const filter = this.ctx.createBiquadFilter();
+                    filter.type = "lowpass";
+                    filter.frequency.setValueAtTime(2400, now);
+                    filter.frequency.exponentialRampToValueAtTime(280, now + 0.5);
+
+                    const nGain = this.ctx.createGain();
+                    nGain.gain.setValueAtTime(0.5, now);
+                    nGain.gain.exponentialRampToValueAtTime(0.001, now + 0.54);
+
+                    noise.connect(filter);
+                    filter.connect(nGain);
+                    nGain.connect(this.ctx.destination);
+                    noise.start(now);
+                }
+
+                playDryClick() {
+                    if (this.muted || !this.ctx) return;
+                    const now = this.ctx.currentTime;
+                    const osc = this.ctx.createOscillator();
+                    const gain = this.ctx.createGain();
+                    osc.type = "triangle";
+                    osc.frequency.setValueAtTime(920, now);
+                    osc.frequency.exponentialRampToValueAtTime(240, now + 0.05);
+                    gain.gain.setValueAtTime(0.18, now);
+                    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.06);
+                    osc.connect(gain);
+                    gain.connect(this.ctx.destination);
+                    osc.start(now);
+                    osc.stop(now + 0.065);
+                }
+
+                playReloadBolt() {
+                    if (this.muted || !this.ctx) return;
+                    const now = this.ctx.currentTime;
+                    [0, 0.14, 0.3].forEach((offset, idx) => {
+                        const osc = this.ctx.createOscillator();
+                        const gain = this.ctx.createGain();
+                        osc.type = "square";
+                        osc.frequency.setValueAtTime(idx === 1 ? 520 : 680, now + offset);
+                        osc.frequency.exponentialRampToValueAtTime(210, now + offset + 0.07);
+                        gain.gain.setValueAtTime(0.12, now + offset);
+                        gain.gain.exponentialRampToValueAtTime(0.001, now + offset + 0.08);
+                        osc.connect(gain);
+                        gain.connect(this.ctx.destination);
+                        osc.start(now + offset);
+                        osc.stop(now + offset + 0.085);
+                    });
+                }
+
+                playCaller(type) {
+                    if (this.muted || !this.ctx) return;
+                    const now = this.ctx.currentTime;
+                    const osc = this.ctx.createOscillator();
+                    const gain = this.ctx.createGain();
+
+                    if (type === "buck") {
+                        osc.type = "sawtooth";
+                        osc.frequency.setValueAtTime(145, now);
+                        osc.frequency.linearRampToValueAtTime(112, now + 0.42);
+                        gain.gain.setValueAtTime(0.18, now);
+                        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.46);
+                        osc.connect(gain);
+                        gain.connect(this.ctx.destination);
+                        osc.start(now);
+                        osc.stop(now + 0.48);
+                    } else if (type === "elk") {
+                        osc.type = "sine";
+                        osc.frequency.setValueAtTime(340, now);
+                        osc.frequency.exponentialRampToValueAtTime(1180, now + 0.35);
+                        osc.frequency.exponentialRampToValueAtTime(620, now + 0.85);
+                        gain.gain.setValueAtTime(0.2, now);
+                        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.9);
+                        osc.connect(gain);
+                        gain.connect(this.ctx.destination);
+                        osc.start(now);
+                        osc.stop(now + 0.92);
+                    } else {
+                        osc.type = "triangle";
+                        osc.frequency.setValueAtTime(840, now);
+                        osc.frequency.linearRampToValueAtTime(510, now + 0.25);
+                        osc.frequency.linearRampToValueAtTime(760, now + 0.45);
+                        gain.gain.setValueAtTime(0.16, now);
+                        gain.gain.exponentialRampToValueAtTime(0.001, now + 0.5);
+                        osc.connect(gain);
+                        gain.connect(this.ctx.destination);
+                        osc.start(now);
+                        osc.stop(now + 0.52);
+                    }
+                }
+
+                playHeartbeat() {
+                    if (this.muted || !this.ctx) return;
+                    const now = this.ctx.currentTime;
+                    [0, 0.16].forEach((off, idx) => {
+                        const osc = this.ctx.createOscillator();
+                        const gain = this.ctx.createGain();
+                        osc.type = "sine";
+                        osc.frequency.setValueAtTime(idx === 0 ? 68 : 54, now + off);
+                        osc.frequency.exponentialRampToValueAtTime(28, now + off + 0.12);
+                        gain.gain.setValueAtTime(0.16, now + off);
+                        gain.gain.exponentialRampToValueAtTime(0.001, now + off + 0.13);
+                        osc.connect(gain);
+                        gain.connect(this.ctx.destination);
+                        osc.start(now + off);
+                        osc.stop(now + off + 0.14);
+                    });
+                }
+
+                playSpotChime(tierName) {
+                    if (this.muted || !this.ctx) return;
+                    const now = this.ctx.currentTime;
+                    const base = tierName === "Diamond" ? 880 : tierName === "Gold" ? 660 : 520;
+                    const osc = this.ctx.createOscillator();
+                    const gain = this.ctx.createGain();
+                    osc.type = "sine";
+                    osc.frequency.setValueAtTime(base, now);
+                    osc.frequency.exponentialRampToValueAtTime(base * 1.35, now + 0.18);
+                    gain.gain.setValueAtTime(0.12, now);
+                    gain.gain.exponentialRampToValueAtTime(0.001, now + 0.2);
+                    osc.connect(gain);
+                    gain.connect(this.ctx.destination);
+                    osc.start(now);
+                    osc.stop(now + 0.22);
+                }
+            }
+
+            const audio = new WildernessAudio();
+
+            // ==========================================
+            // 2. GAME CONFIGURATION, RIFLES, SCOPES & SPECIES
+            // ==========================================
+            const RIFLE_TIERS = [
+                {
+                    id: 0,
+                    name: ".243 Ranger Bolt-Action",
+                    caliber: ".243 Win",
+                    velocity: 840,
+                    damage: 62,
+                    magSize: 5,
+                    price: 0,
+                    desc: "Balanced starter deer rifle. 50m zero with reliable 100m–300m BDC holdovers."
+                },
+                {
+                    id: 1,
+                    name: ".270 Stradivarius Hunter",
+                    caliber: ".270 Win",
+                    velocity: 915,
+                    damage: 82,
+                    magSize: 5,
+                    price: 950,
+                    desc: "Flatter trajectory and deeper penetration for Elk, Boar, and long-range Bucks."
+                },
+                {
+                    id: 2,
+                    name: "7mm Regent Magnum",
+                    caliber: "7mm Rem Mag",
+                    velocity: 975,
+                    damage: 105,
+                    magSize: 4,
+                    price: 2100,
+                    desc: "High-velocity magnum built for clean heart/lung shots on Grizzly & Bull Elk."
+                },
+                {
+                    id: 3,
+                    name: ".338 Lapua Apex Safari",
+                    caliber: ".338 Lapua",
+                    velocity: 1030,
+                    damage: 140,
+                    magSize: 5,
+                    price: 3800,
+                    desc: "Ultimate long-range precision rifle with supreme stopping power."
+                }
+            ];
+
+            const SCOPE_TIERS = [
+                { id: 0, name: "Ascent 2x–6x42 BDC", minZoom: 2, maxZoom: 6, price: 0, desc: "Crisp 2x–6x variable scope with calibrated BDC elevation pins." },
+                { id: 1, name: "Hyperion 3x–9x50 BDC", minZoom: 3, maxZoom: 9, price: 750, desc: "Extended 9x magnification for spotting trophy antlers across valleys." },
+                { id: 2, name: "Argus 4x–12x56 Pro BDC", minZoom: 4, maxZoom: 12, price: 1650, desc: "12x crystal-clear precision optics for 250m–300m cross-canyon shots." }
+            ];
+
+            const GEAR_UPGRADES = [
+                { id: "boots", name: "Silent Stalker Moccasins", price: 650, desc: "Reduces footstep noise by 35% when stalking wary trophies." },
+                { id: "scentPack", name: "Carbon Scent Eliminator (x5)", price: 320, desc: "Adds +5 charges of Scent Eliminator Spray [G]." },
+                { id: "callerPro", name: "Master Reed Caller Kit", price: 550, desc: "Increases Buck, Elk, and Predator call attraction range by 40%." }
+            ];
+
+            const TIME_PRESETS = [
+                {
+                    name: "Golden Dawn",
+                    clock: "06:30",
+                    schedule: "DRINK",
+                    skyTop: "#1e3a5f",
+                    skyMid: "#d97706",
+                    skyHorizon: "#fde68a",
+                    sunColor: "#fef08a",
+                    sunX: 0.72,
+                    sunY: 0.24,
+                    fogRgb: [253, 224, 155],
+                    groundLight: [78, 108, 62],
+                    groundDark: [44, 68, 38],
+                    lakeColor: "#2563eb",
+                    ridgeFar: "#3b4d63",
+                    ridgeNear: "#274133"
+                },
+                {
+                    name: "Crisp Morning",
+                    clock: "09:45",
+                    schedule: "EAT",
+                    skyTop: "#0284c7",
+                    skyMid: "#38bdf8",
+                    skyHorizon: "#bae6fd",
+                    sunColor: "#ffffff",
+                    sunX: 0.34,
+                    sunY: 0.18,
+                    fogRgb: [186, 230, 253],
+                    groundLight: [68, 118, 58],
+                    groundDark: [38, 76, 36],
+                    lakeColor: "#0284c7",
+                    ridgeFar: "#476985",
+                    ridgeNear: "#234a34"
+                },
+                {
+                    name: "Overcast Mist",
+                    clock: "14:15",
+                    schedule: "REST",
+                    skyTop: "#334155",
+                    skyMid: "#64748b",
+                    skyHorizon: "#cbd5e1",
+                    sunColor: "#e2e8f0",
+                    sunX: 0.55,
+                    sunY: 0.22,
+                    fogRgb: [203, 213, 225],
+                    groundLight: [58, 92, 54],
+                    groundDark: [34, 58, 34],
+                    lakeColor: "#3b5e7a",
+                    ridgeFar: "#475569",
+                    ridgeNear: "#1e3a2f"
+                },
+                {
+                    name: "Sunset Dusk",
+                    clock: "19:20",
+                    schedule: "DRINK",
+                    skyTop: "#1e1b4b",
+                    skyMid: "#be123c",
+                    skyHorizon: "#fdba74",
+                    sunColor: "#fb923c",
+                    sunX: 0.25,
+                    sunY: 0.26,
+                    fogRgb: [251, 146, 60],
+                    groundLight: [64, 78, 52],
+                    groundDark: [32, 46, 32],
+                    lakeColor: "#312e81",
+                    ridgeFar: "#3b2847",
+                    ridgeNear: "#1f2933"
+                }
+            ];
+
+            const TROPHY_TIERS = [
+                { name: "Bronze", minRatio: 0.0, sizeMult: 0.94, antlerMult: 0.72, payoutMult: 1.0, color: "#fdba74" },
+                { name: "Silver", minRatio: 0.42, sizeMult: 1.0, antlerMult: 0.96, payoutMult: 1.45, color: "#f1f5f9" },
+                { name: "Gold", minRatio: 0.72, sizeMult: 1.07, antlerMult: 1.24, payoutMult: 2.2, color: "#fde047" },
+                { name: "Diamond", minRatio: 0.90, sizeMult: 1.14, antlerMult: 1.56, payoutMult: 3.6, color: "#22d3ee" }
+            ];
+
+            const SPECIES_DB = [
+                {
+                    key: "whitetail",
+                    name: "Whitetail Deer",
+                    maleLabel: "Whitetail Buck",
+                    femaleLabel: "Whitetail Doe",
+                    hasAntlers: true,
+                    maxScore: 205,
+                    baseHp: 65,
+                    basePayout: 320,
+                    speed: 13.5,
+                    width: 1.55,
+                    height: 1.18,
+                    coatMain: [154, 107, 67],
+                    coatBelly: [243, 232, 210],
+                    coatDark: [92, 60, 33],
+                    callerType: "buck",
+                    aggressive: false
+                },
+                {
+                    key: "elk",
+                    name: "Roosevelt Elk",
+                    maleLabel: "Bull Elk",
+                    femaleLabel: "Cow Elk",
+                    hasAntlers: true,
+                    maxScore: 410,
+                    baseHp: 115,
+                    basePayout: 540,
+                    speed: 14.5,
+                    width: 2.15,
+                    height: 1.62,
+                    coatMain: [176, 137, 98],
+                    coatBelly: [230, 213, 184],
+                    coatDark: [62, 39, 22],
+                    callerType: "elk",
+                    aggressive: false
+                },
+                {
+                    key: "hog",
+                    name: "Feral Hog",
+                    maleLabel: "Tusker Boar",
+                    femaleLabel: "Feral Sow",
+                    hasAntlers: false,
+                    hasTusks: true,
+                    maxScore: 150,
+                    baseHp: 85,
+                    basePayout: 360,
+                    speed: 12.2,
+                    width: 1.38,
+                    height: 0.88,
+                    coatMain: [63, 56, 52],
+                    coatBelly: [38, 33, 30],
+                    coatDark: [28, 24, 22],
+                    callerType: "predator",
+                    aggressive: true
+                },
+                {
+                    key: "fox",
+                    name: "Red Fox",
+                    maleLabel: "Dog Fox",
+                    femaleLabel: "Vixen",
+                    hasAntlers: false,
+                    maxScore: 95,
+                    baseHp: 35,
+                    basePayout: 260,
+                    speed: 15.0,
+                    width: 0.96,
+                    height: 0.62,
+                    coatMain: [217, 93, 36],
+                    coatBelly: [248, 250, 252],
+                    coatDark: [30, 41, 59],
+                    callerType: "predator",
+                    aggressive: false
+                },
+                {
+                    key: "bear",
+                    name: "Grizzly Bear",
+                    maleLabel: "Boar Grizzly",
+                    femaleLabel: "Sow Grizzly",
+                    hasAntlers: false,
+                    hasHump: true,
+                    maxScore: 310,
+                    baseHp: 165,
+                    basePayout: 780,
+                    speed: 13.8,
+                    width: 2.05,
+                    height: 1.42,
+                    coatMain: [74, 50, 34],
+                    coatBelly: [46, 29, 18],
+                    coatDark: [31, 19, 11],
+                    callerType: "predator",
+                    aggressive: true
+                },
+                {
+                    key: "wolf",
+                    name: "Timber Wolf",
+                    maleLabel: "Alpha Wolf",
+                    femaleLabel: "Grey Wolf",
+                    hasAntlers: false,
+                    maxScore: 120,
+                    baseHp: 60,
+                    basePayout: 420,
+                    speed: 15.6,
+                    width: 1.35,
+                    height: 0.92,
+                    coatMain: [100, 116, 139],
+                    coatBelly: [203, 213, 225],
+                    coatDark: [30, 41, 59],
+                    callerType: "predator",
+                    aggressive: true
+                }
+            ];
+
+            // ==========================================
+            // 3. SAVE STATE & PROGRESSION
+            // ==========================================
+            const defaultSave = {
+                cash: 1250,
+                xp: 0,
+                rifleLvl: 0,
+                unlockedRifles: [0],
+                scopeLvl: 0,
+                unlockedScopes: [0],
+                hasBoots: false,
+                hasCallerPro: false,
+                scentCharges: 3,
+                trophies: []
+            };
+
+            let saveData = Object.assign({}, defaultSave);
+            try {
+                const raw = localStorage.getItem("droptine_hunt_save_v1");
+                if (raw) {
+                    const parsed = JSON.parse(raw);
+                    saveData = Object.assign({}, defaultSave, parsed);
+                }
+            } catch (e) {}
+
+            function persistSave() {
+                try {
+                    localStorage.setItem("droptine_hunt_save_v1", JSON.stringify(saveData));
+                } catch (e) {}
+            }
+
+            // ==========================================
+            // 4. CANVAS, CAMERA & WORLD STATE
+            // ==========================================
+            const canvas = document.getElementById("gameCanvas");
+            const ctx = canvas.getContext("2d");
+            const startModal = document.getElementById("startModal");
+            const harvestModal = document.getElementById("harvestModal");
+            const lodgeModal = document.getElementById("lodgeModal");
+            const toastBanner = document.getElementById("toastBanner");
+            const actionPrompt = document.getElementById("actionPrompt");
+            const hudTop = document.getElementById("hudTop");
+            const stealthStrip = document.getElementById("stealthStrip");
+            const hudBottom = document.getElementById("hudBottom");
+
+            let viewW = 960;
+            let viewH = 640;
+            let gameState = "TITLE"; // "TITLE" | "PLAYING" | "LODGE" | "INSPECT"
+            let lastTime = 0;
+            let worldTime = 0;
+            let timeModeIdx = 0;
+            let slowMoTimer = 0;
+            let gpsVisible = true;
+
+            const WORLD_RADIUS = 250;
+            const WATER_LEVEL = 0.05;
+            const LAKE_CENTER = { x: 64, z: 86, rx: 46, rz: 32 };
+
+            const player = {
+                x: 0,
+                z: -18,
+                yaw: 0.28,
+                pitch: 0,
+                crouching: false,
+                sprinting: false,
+                autoWalk: false,
+                scoped: false,
+                binoActive: false,
+                zoom: 3.0,
+                targetZoom: 3.0,
+                holdingBreath: false,
+                breathStamina: 100,
+                scentTimer: 0,
+                ammo: 5,
+                reloading: 0,
+                recoilPitch: 0,
+                swayPhase: 0,
+                visibility: 20,
+                noise: 12
+            };
+
+            const wind = {
+                angle: 0.75,
+                speedMph: 6.5
+            };
+
+            let animals = [];
+            let trees = [];
+            let boulders = [];
+            let grassTufts = [];
+            let wildflowers = [];
+            let needZones = [];
+            let bloodTrails = [];
+            let trackCones = [];
+            let bulletTracers = [];
+            let nearbyDownedAnimal = null;
+            let activeInspectAnimal = null;
+            let toastTimeout = null;
+            let heartbeatAccum = 0;
+
+            // Unified Input Tracking (Supports e.key.toLowerCase(), e.code, and Touch D-Pad)
+            const keys = {};
+            const touchKeys = {};
+            let lastMouseX = null;
+            let lastMouseY = null;
+            let isMouseDragging = false;
+            let dragMovedDist = 0;
+
+            function lerpColor(rgbA, rgbB, t) {
+                const c = Math.max(0, Math.min(1, t));
+                const r = Math.round(rgbA[0] + (rgbB[0] - rgbA[0]) * c);
+                const g = Math.round(rgbA[1] + (rgbB[1] - rgbA[1]) * c);
+                const b = Math.round(rgbA[2] + (rgbB[2] - rgbA[2]) * c);
+                return "rgb(" + r + "," + g + "," + b + ")";
+            }
+
+            function resizeCanvas() {
+                const dpr = Math.min(window.devicePixelRatio || 1, 2);
+                viewW = Math.max(320, window.innerWidth || 960);
+                viewH = Math.max(240, window.innerHeight || 640);
+                canvas.width = Math.floor(viewW * dpr);
+                canvas.height = Math.floor(viewH * dpr);
+                ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+            }
+
+            // ==========================================
+            // 5. 3D TERRAIN HEIGHT, TRAILS & WILDERNESS POPULATOR
+            // ==========================================
+            function getTerrainHeight(x, z) {
+                const lakeNorm = Math.hypot((x - LAKE_CENTER.x) / LAKE_CENTER.rx, (z - LAKE_CENTER.z) / LAKE_CENTER.rz);
+                if (lakeNorm < 1.38) {
+                    const t = Math.min(1, lakeNorm / 1.38);
+                    const smooth = t * t * (3 - 2 * t);
+                    const rim = Math.sin(x * 0.022) * Math.cos(z * 0.022) * 1.1 + 0.85;
+                    return -1.45 * (1 - smooth) + rim * smooth;
+                }
+                const valley = Math.sin(x * 0.022) * Math.cos(z * 0.022) * 2.2;
+                const ridges = Math.sin((x + z) * 0.011) * 1.4;
+                return valley + ridges;
+            }
+
+            function isInsideLake(x, z) {
+                return getTerrainHeight(x, z) < WATER_LEVEL;
+            }
+
+            function isOnDirtTrail(x, z) {
+                const trailCurveX = Math.sin(z * 0.032) * 24 + 8;
+                return Math.abs(x - trailCurveX) < 2.2 && !isInsideLake(x, z);
+            }
+
+            function spawnSingleAnimal(forcedSpecKey, forcedX, forcedZ, forcedRatio) {
+                const spec = forcedSpecKey
+                    ? SPECIES_DB.find(s => s.key === forcedSpecKey) || SPECIES_DB[0]
+                    : SPECIES_DB[Math.floor(Math.random() * SPECIES_DB.length)];
+
+                let x = forcedX;
+                let z = forcedZ;
+                if (x === undefined || z === undefined) {
+                    for (let tries = 0; tries < 25; tries++) {
+                        const ang = Math.random() * Math.PI * 2;
+                        const rad = 28 + Math.random() * (WORLD_RADIUS - 45);
+                        const cx = Math.cos(ang) * rad;
+                        const cz = Math.sin(ang) * rad;
+                        if (!isInsideLake(cx, cz)) {
+                            x = cx;
+                            z = cz;
+                            break;
+                        }
+                    }
+                    if (x === undefined) {
+                        x = -45;
+                        z = 45;
+                    }
+                }
+
+                const isMale = forcedRatio !== undefined ? true : Math.random() < 0.68;
+                const ratio = forcedRatio !== undefined ? forcedRatio : Math.pow(Math.random(), 1.25);
+                let tier = TROPHY_TIERS[0];
+                for (let i = TROPHY_TIERS.length - 1; i >= 0; i--) {
+                    if (ratio >= TROPHY_TIERS[i].minRatio) {
+                        tier = TROPHY_TIERS[i];
+                        break;
+                    }
+                }
+                if (!isMale && tier.name === "Diamond") {
+                    tier = TROPHY_TIERS[2];
+                }
+
+                const trophyScore = Number((spec.maxScore * (0.45 + ratio * 0.55) * (isMale ? 1.0 : 0.65)).toFixed(1));
+                const hasDroptine = spec.key === "whitetail" && isMale && (tier.name === "Diamond" || (tier.name === "Gold" && ratio > 0.8));
+                const antlerPoints = spec.hasAntlers && isMale
+                    ? (tier.name === "Diamond" ? (hasDroptine ? 13 : 12) : tier.name === "Gold" ? (hasDroptine ? 11 : 10) : tier.name === "Silver" ? 8 : 6)
+                    : 0;
+
+                return {
+                    id: Math.random().toString(36).slice(2, 9),
+                    spec: spec,
+                    isMale: isMale,
+                    displayName: (hasDroptine ? "Droptine " : "") + (isMale ? spec.maleLabel : spec.femaleLabel),
+                    x: x,
+                    z: z,
+                    heading: Math.random() * Math.PI * 2,
+                    state: "GRAZING",
+                    alertLevel: 0,
+                    hp: spec.baseHp * tier.sizeMult,
+                    maxHp: spec.baseHp * tier.sizeMult,
+                    bleedRate: 0,
+                    bleedAccum: 0,
+                    trackAccum: 0,
+                    trophyTier: tier,
+                    trophyScore: trophyScore,
+                    antlerPoints: antlerPoints,
+                    hasDroptine: hasDroptine,
+                    spotted: false,
+                    gaitPhase: Math.random() * 6.28,
+                    stateTimer: 2 + Math.random() * 5,
+                    lastHitOrgan: "Body",
+                    lastHitDist: 0,
+                    harvested: false
+                };
+            }
+
+            function populateWilderness() {
+                trees = [];
+                boulders = [];
+                grassTufts = [];
+                wildflowers = [];
+                needZones = [];
+                animals = [];
+                bloodTrails = [];
+                trackCones = [];
+
+                // Scheduled Drink (D), Eat (E), and Rest (R) Need Zones
+                needZones = [
+                    { x: 16, z: 72, radius: 18, type: "DRINK", code: "D", label: "Silverton Shore Drink Zone" },
+                    { x: -58, z: 54, radius: 22, type: "EAT", code: "E", label: "Alpine Clover Eat Zone" },
+                    { x: 78, z: 32, radius: 18, type: "DRINK", code: "D", label: "East Creek Drink Zone" },
+                    { x: -34, z: -68, radius: 20, type: "REST", code: "R", label: "Timberline Bedding Rest Zone" },
+                    { x: 42, z: -48, radius: 19, type: "EAT", code: "E", label: "Meadow Forage Eat Zone" }
+                ];
+
+                // Trees (Pines & Birches)
+                for (let i = 0; i < 190; i++) {
+                    const ang = Math.random() * Math.PI * 2;
+                    const rad = 18 + Math.random() * (WORLD_RADIUS - 22);
+                    const x = Math.cos(ang) * rad;
+                    const z = Math.sin(ang) * rad;
+                    if (isInsideLake(x, z) || isOnDirtTrail(x, z) || Math.hypot(x - player.x, z - player.z) < 14) continue;
+                    trees.push({
+                        x: x,
+                        z: z,
+                        type: Math.random() < 0.72 ? "pine" : "birch",
+                        height: 6.5 + Math.random() * 6.5,
+                        radius: 1.7 + Math.random() * 1.4
+                    });
+                }
+
+                // Boulders
+                for (let i = 0; i < 65; i++) {
+                    const ang = Math.random() * Math.PI * 2;
+                    const rad = 16 + Math.random() * (WORLD_RADIUS - 24);
+                    const x = Math.cos(ang) * rad;
+                    const z = Math.sin(ang) * rad;
+                    if (isInsideLake(x, z) || isOnDirtTrail(x, z)) continue;
+                    boulders.push({
+                        x: x,
+                        z: z,
+                        w: 1.4 + Math.random() * 2.2,
+                        h: 0.9 + Math.random() * 1.4
+                    });
+                }
+
+                // Tall grass clusters & Alpine Wildflowers
+                const flowerColors = ["#fde047", "#f472b6", "#38bdf8", "#fb923c"];
+                for (let i = 0; i < 170; i++) {
+                    const ang = Math.random() * Math.PI * 2;
+                    const rad = 10 + Math.random() * (WORLD_RADIUS - 20);
+                    const x = Math.cos(ang) * rad;
+                    const z = Math.sin(ang) * rad;
+                    if (isInsideLake(x, z) || isOnDirtTrail(x, z)) continue;
+                    grassTufts.push({
+                        x: x,
+                        z: z,
+                        scale: 0.8 + Math.random() * 0.7
+                    });
+                    if (i % 2 === 0) {
+                        wildflowers.push({
+                            x: x + (Math.random() - 0.5) * 2.2,
+                            z: z + (Math.random() - 0.5) * 2.2,
+                            color: flowerColors[i % flowerColors.length]
+                        });
+                    }
+                }
+
+                // Showcase herd in front of starting position (including a signature Diamond Droptine Buck!)
+                animals.push(spawnSingleAnimal("whitetail", 14, 48, 0.95));
+                animals.push(spawnSingleAnimal("whitetail", 24, 58, 0.56));
+                animals.push(spawnSingleAnimal("elk", -26, 76, 0.84));
+                animals.push(spawnSingleAnimal("hog", 38, 34, 0.65));
+
+                // Roaming wilderness population across all 6 species
+                for (let i = 0; i < 22; i++) {
+                    animals.push(spawnSingleAnimal());
+                }
+            }
+
+            // ==========================================
+            // 6. BALLISTICS, SCOPE OPTICS & HIT DETECTION
+            // ==========================================
+            function getCurrentFovRad() {
+                const baseFov = (62 * Math.PI) / 180;
+                if (player.scoped) {
+                    return baseFov / Math.max(1.5, player.zoom);
+                }
+                if (player.binoActive) {
+                    return baseFov / 5.0;
+                }
+                return baseFov;
+            }
+
+            function computeBulletDropMeters(distM, velocity) {
+                const zeroDist = 50;
+                const zeroTime = zeroDist / velocity;
+                const zeroAngle = (0.5 * 9.81 * zeroTime * zeroTime) / zeroDist;
+                const flightTime = distM / velocity;
+                const rawDrop = 0.5 * 9.81 * flightTime * flightTime;
+                return rawDrop - distM * zeroAngle;
+            }
+
+            function showToast(msg, durationMs) {
+                toastBanner.textContent = msg;
+                toastBanner.classList.add("show");
+                if (toastTimeout) clearTimeout(toastTimeout);
+                toastTimeout = setTimeout(function () {
+                    toastBanner.classList.remove("show");
+                }, durationMs || 2800);
+            }
+
+            function getCrosshairRay() {
+                const swayX = player.scoped && !player.holdingBreath ? Math.sin(player.swayPhase * 1.7) * 0.0045 : 0;
+                const swayY = player.scoped && !player.holdingBreath ? Math.cos(player.swayPhase * 2.3) * 0.0038 : 0;
+                const rayYaw = player.yaw + swayX;
+                const fovRad = getCurrentFovRad();
+                const focalLen = (viewW * 0.5) / Math.max(0.05, Math.tan(fovRad * 0.5));
+                const pitchAngle = Math.atan2(player.pitch + player.recoilPitch, focalLen) + swayY;
+                return { rayYaw: rayYaw, pitchAngle: pitchAngle, focalLen: focalLen };
+            }
+
+            function getRangefinderDistance() {
+                const ray = getCrosshairRay();
+                const dirX = Math.sin(ray.rayYaw);
+                const dirZ = Math.cos(ray.rayYaw);
+                let bestDist = null;
+
+                for (let i = 0; i < animals.length; i++) {
+                    const a = animals[i];
+                    if (a.harvested) continue;
+                    const dx = a.x - player.x;
+                    const dz = a.z - player.z;
+                    const forward = dx * dirX + dz * dirZ;
+                    if (forward < 4 || forward > 340) continue;
+                    const perp = Math.abs(-dx * dirZ + dz * dirX);
+                    if (perp < a.spec.width * 1.15) {
+                        if (bestDist === null || forward < bestDist) {
+                            bestDist = Math.round(forward);
+                        }
+                    }
+                }
+                return bestDist;
+            }
+
+            function spotAnimalInCrosshair(manualTrigger) {
+                const ray = getCrosshairRay();
+                const dirX = Math.sin(ray.rayYaw);
+                const dirZ = Math.cos(ray.rayYaw);
+                const spotRadius = player.binoActive ? 3.2 : player.scoped ? 2.4 : 1.8;
+
+                let bestAnimal = null;
+                let bestDist = 9999;
+
+                for (let i = 0; i < animals.length; i++) {
+                    const a = animals[i];
+                    if (a.harvested) continue;
+                    const dx = a.x - player.x;
+                    const dz = a.z - player.z;
+                    const forward = dx * dirX + dz * dirZ;
+                    if (forward < 3 || forward > 330) continue;
+                    const perp = Math.abs(-dx * dirZ + dz * dirX);
+                    if (perp < a.spec.width * spotRadius && forward < bestDist) {
+                        bestDist = forward;
+                        bestAnimal = a;
+                    }
+                }
+
+                if (bestAnimal) {
+                    if (!bestAnimal.spotted) {
+                        bestAnimal.spotted = true;
+                        audio.playSpotChime(bestAnimal.trophyTier.name);
+                        showToast(
+                            "SPOTTED: " + bestAnimal.displayName + " • " + bestAnimal.trophyTier.name.toUpperCase() +
+                            " (" + bestAnimal.trophyScore + " pts) • " + Math.round(bestDist) + "m"
+                        );
+                    } else if (manualTrigger) {
+                        showToast(
+                            bestAnimal.displayName + " [" + bestAnimal.trophyTier.name + " • " +
+                            bestAnimal.trophyScore + " pts] — " + Math.round(bestDist) + "m"
+                        );
+                    }
+                } else if (manualTrigger) {
+                    showToast("No wildlife in crosshairs to spot.");
+                }
+            }
+
+            function fireRifle() {
+                if (gameState !== "PLAYING") return;
+                if (player.reloading > 0) return;
+
+                if (player.ammo <= 0) {
+                    audio.playDryClick();
+                    showToast("Magazine empty! Press [R] to reload.");
+                    return;
+                }
+
+                const rifle = RIFLE_TIERS[saveData.rifleLvl];
+                player.ammo--;
+                player.recoilPitch += 24 + saveData.rifleLvl * 5;
+                player.noise = 100;
+                audio.playRifleShot(1 + saveData.rifleLvl * 0.12);
+                updateHUD();
+
+                const ray = getCrosshairRay();
+                const rayYaw = ray.rayYaw;
+                const pitchAngle = ray.pitchAngle;
+                const rayDirX = Math.sin(rayYaw);
+                const rayDirZ = Math.cos(rayYaw);
+                const playerEyeY = getTerrainHeight(player.x, player.z) + (player.crouching ? 1.05 : 1.72);
+
+                let hitAnimal = null;
+                let hitDist = 9999;
+                let hitLocalX = 0;
+                let hitLocalY = 0;
+                let hitOrgan = "Body";
+                let hitDmgMult = 1.0;
+
+                for (let i = 0; i < animals.length; i++) {
+                    const a = animals[i];
+                    if (a.state === "DOWNED" || a.harvested) continue;
+
+                    const dx = a.x - player.x;
+                    const dz = a.z - player.z;
+                    const forwardDist = dx * rayDirX + dz * rayDirZ;
+                    if (forwardDist < 2.5 || forwardDist > 350) continue;
+
+                    const flightTime = forwardDist / rifle.velocity;
+                    const crossWind = Math.sin(wind.angle - rayYaw) * wind.speedMph * 0.12;
+                    const windDriftMeters = crossWind * flightTime * 2.1;
+                    const dropMeters = computeBulletDropMeters(forwardDist, rifle.velocity);
+
+                    const perpDist = (-dx * rayDirZ + dz * rayDirX) + windDriftMeters;
+                    const scaledW = a.spec.width * a.trophyTier.sizeMult;
+                    const scaledH = a.spec.height * a.trophyTier.sizeMult;
+                    const halfW = scaledW * 0.56;
+
+                    if (Math.abs(perpDist) <= halfW && forwardDist < hitDist) {
+                        const animalGroundY = getTerrainHeight(a.x, a.z);
+                        const bulletY = playerEyeY + Math.tan(pitchAngle) * forwardDist - dropMeters;
+                        const relH = (bulletY - animalGroundY) / scaledH;
+
+                        if (relH >= 0.18 && relH <= 1.06) {
+                            hitDist = forwardDist;
+                            hitAnimal = a;
+
+                            const facingCamSign = Math.cos(a.heading - rayYaw) >= 0 ? 1 : -1;
+                            hitLocalX = (perpDist / halfW) * facingCamSign;
+                            hitLocalY = relH;
+
+                            // Anatomical Organ Hitboxes
+                            const brainDist = Math.hypot(hitLocalX - 0.68, hitLocalY - 0.84);
+                            const heartDist = Math.hypot(hitLocalX - 0.25, hitLocalY - 0.46);
+                            const lungDist = Math.hypot(hitLocalX - 0.14, hitLocalY - 0.58);
+                            const liverDist = Math.hypot(hitLocalX + 0.12, hitLocalY - 0.52);
+
+                            if (brainDist < 0.19) {
+                                hitOrgan = "Brain (Instant)";
+                                hitDmgMult = 4.0;
+                            } else if (heartDist < 0.18) {
+                                hitOrgan = "Heart & Double Lung";
+                                hitDmgMult = 3.2;
+                            } else if (lungDist < 0.28) {
+                                hitOrgan = "Double Lung";
+                                hitDmgMult = 2.35;
+                            } else if (liverDist < 0.24) {
+                                hitOrgan = "Liver";
+                                hitDmgMult = 1.65;
+                            } else {
+                                hitOrgan = "Flesh / Hindquarter";
+                                hitDmgMult = 0.85;
+                            }
+                        }
+                    }
+                }
+
+                const endDist = hitAnimal ? hitDist : 220;
+                bulletTracers.push({
+                    x0: player.x,
+                    y0: playerEyeY - 0.15,
+                    z0: player.z,
+                    x1: player.x + rayDirX * endDist,
+                    y1: playerEyeY + Math.tan(pitchAngle) * endDist - 0.4,
+                    z1: player.z + rayDirZ * endDist,
+                    life: 0.45
+                });
+
+                for (let i = 0; i < animals.length; i++) {
+                    const a = animals[i];
+                    if (a.state === "DOWNED" || a.harvested) continue;
+                    const d = Math.hypot(a.x - player.x, a.z - player.z);
+                    if (d < 155 && a !== hitAnimal) {
+                        a.alertLevel = 100;
+                        a.state = "FLEEING";
+                        a.heading = Math.atan2(a.x - player.x, a.z - player.z) + (Math.random() - 0.5) * 0.5;
+                    }
+                }
+
+                if (hitAnimal) {
+                    hitAnimal.spotted = true;
+                    hitAnimal.lastHitOrgan = hitOrgan;
+                    hitAnimal.lastHitDist = hitDist;
+                    hitAnimal.hitLocalX = hitLocalX;
+                    hitAnimal.hitLocalY = hitLocalY;
+
+                    const totalDamage = rifle.damage * hitDmgMult;
+                    hitAnimal.hp -= totalDamage;
+
+                    for (let b = 0; b < 5; b++) {
+                        bloodTrails.push({
+                            x: hitAnimal.x + (Math.random() - 0.5) * 1.1,
+                            z: hitAnimal.z + (Math.random() - 0.5) * 1.1,
+                            size: 0.28 + Math.random() * 0.25,
+                            vital: hitDmgMult >= 1.65,
+                            species: hitAnimal.displayName
+                        });
+                    }
+
+                    if (hitDmgMult >= 2.2 || hitDist >= 135) {
+                        slowMoTimer = 0.55;
+                    }
+
+                    if (hitAnimal.hp <= 0) {
+                        hitAnimal.hp = 0;
+                        hitAnimal.state = "DOWNED";
+                        showToast(
+                            "CLEAN HARVEST! " + hitAnimal.displayName + " • " + hitOrgan +
+                            " (" + Math.round(hitDist) + "m) — Approach & press [E]!",
+                            4200
+                        );
+                    } else {
+                        hitAnimal.bleedRate = hitDmgMult >= 1.65 ? 9.5 : 4.2;
+                        hitAnimal.state = hitAnimal.spec.aggressive && hitDist < 38 ? "CHARGING" : "FLEEING";
+                        if (hitAnimal.state === "FLEEING") {
+                            hitAnimal.heading = Math.atan2(hitAnimal.x - player.x, hitAnimal.z - player.z);
+                        }
+                        showToast(
+                            "WOUNDED (" + hitOrgan + " • " + Math.round(hitDist) +
+                            "m) — Bleeding! Follow the crimson blood trail!",
+                            3800
+                        );
+                    }
+                }
+            }
+
+            function reloadRifle() {
+                const mag = RIFLE_TIERS[saveData.rifleLvl].magSize;
+                if (player.ammo >= mag || player.reloading > 0) return;
+                player.reloading = 1.15;
+                audio.playReloadBolt();
+                showToast("Cycling bolt & reloading...");
+            }
+
+            function toggleScope() {
+                player.scoped = !player.scoped;
+                if (player.scoped) {
+                    player.binoActive = false;
+                    const sc = SCOPE_TIERS[saveData.scopeLvl];
+                    player.targetZoom = Math.max(sc.minZoom, Math.min(sc.maxZoom, player.targetZoom));
+                } else {
+                    player.holdingBreath = false;
+                }
+                updateHUD();
+            }
+
+            function toggleBinoculars() {
+                player.binoActive = !player.binoActive;
+                if (player.binoActive) {
+                    player.scoped = false;
+                } else {
+                    player.holdingBreath = false;
+                }
+                updateHUD();
+            }
+
+            function adjustScopeZoom(dir) {
+                if (!player.scoped) return;
+                const sc = SCOPE_TIERS[saveData.scopeLvl];
+                player.targetZoom = Math.max(sc.minZoom, Math.min(sc.maxZoom, player.targetZoom + dir * 1.5));
+                updateHUD();
+            }
+
+            function useAnimalCaller(type) {
+                audio.init();
+                audio.playCaller(type);
+                const range = saveData.hasCallerPro ? 155 : 105;
+                let lured = 0;
+
+                for (let i = 0; i < animals.length; i++) {
+                    const a = animals[i];
+                    if (a.state === "DOWNED" || a.harvested) continue;
+                    const dist = Math.hypot(a.x - player.x, a.z - player.z);
+                    if (dist <= range && a.spec.callerType === type && a.state !== "FLEEING") {
+                        a.heading = Math.atan2(player.x - a.x, player.z - a.z);
+                        a.state = "ALERT";
+                        a.stateTimer = 8;
+                        lured++;
+                    }
+                }
+
+                const label = type === "buck" ? "Whitetail Buck Grunt" : type === "elk" ? "Bull Elk Bugle" : "Predator Distress Call";
+                showToast(label + (lured > 0 ? " — " + lured + " nearby animal(s) investigating!" : " — Echoes across the timber."));
+            }
+
+            function applyScentSpray() {
+                if (saveData.scentCharges <= 0) {
+                    showToast("Out of Scent Eliminator! Resupply at the Droptine Lodge [U].");
+                    return;
+                }
+                saveData.scentCharges--;
+                player.scentTimer = 90;
+                persistSave();
+                updateHUD();
+                showToast("Scent Eliminator applied — wind scent masked for 90s.");
+            }
+
+            function cycleTimeOfDay() {
+                timeModeIdx = (timeModeIdx + 1) % TIME_PRESETS.length;
+                const atm = TIME_PRESETS[timeModeIdx];
+                updateHUD();
+                showToast("Time: " + atm.name + " (" + atm.clock + ") — Active Need Zones: " + atm.schedule);
+            }
+
+            function toggleGps() {
+                gpsVisible = !gpsVisible;
+                updateHUD();
+            }
+
+            // ==========================================
+            // 7. HARVEST INSPECTION CARD & LODGE SYSTEM
+            // ==========================================
+            function openHarvestInspection(animal) {
+                if (!animal || animal.harvested) return;
+                activeInspectAnimal = animal;
+                gameState = "INSPECT";
+                player.scoped = false;
+                player.binoActive = false;
+                player.holdingBreath = false;
+                player.autoWalk = false;
+
+                try {
+                    if (document.pointerLockElement) document.exitPointerLock();
+                } catch (e) {}
+
+                const integrity = animal.lastHitOrgan.indexOf("Brain") >= 0 && animal.spec.hasAntlers ? 85 : 100;
+                const payout = Math.round(animal.spec.basePayout * animal.trophyTier.payoutMult * (integrity / 100));
+                const xpGain = Math.round(payout * 0.48);
+
+                document.getElementById("harvTitle").textContent = animal.displayName;
+                const badge = document.getElementById("harvMedalBadge");
+                badge.textContent = animal.trophyTier.name.toUpperCase() + " MEDAL";
+                badge.className = "trophy-badge medal-" + animal.trophyTier.name;
+
+                document.getElementById("harvScore").textContent = animal.trophyScore + " pts";
+                document.getElementById("harvRack").textContent = animal.spec.hasAntlers && animal.isMale
+                    ? (animal.hasDroptine ? animal.antlerPoints + "-Pt Non-Typical Droptine" : animal.antlerPoints + "-Point Typical")
+                    : (animal.spec.hasTusks ? "Curved Ivory Tusks" : "Prime Pelt & Skull");
+                document.getElementById("harvOrgan").textContent = animal.lastHitOrgan;
+                document.getElementById("harvDist").textContent = animal.lastHitDist.toFixed(1) + " m";
+                document.getElementById("harvIntegrity").textContent = integrity + "% Ethical Harvest";
+                document.getElementById("harvPayout").textContent = "+$" + payout + " & +" + xpGain + " XP";
+
+                drawHarvestOrganDiagram(animal);
+                harvestModal.classList.remove("hidden");
+            }
+
+            function drawHarvestOrganDiagram(animal) {
+                const dCanvas = document.getElementById("harvestDiagram");
+                const dCtx = dCanvas.getContext("2d");
+                const w = dCanvas.width;
+                const h = dCanvas.height;
+
+                dCtx.clearRect(0, 0, w, h);
+                dCtx.fillStyle = "#07100a";
+                dCtx.fillRect(0, 0, w, h);
+
+                dCtx.strokeStyle = "rgba(74, 222, 128, 0.14)";
+                dCtx.lineWidth = 1;
+                for (let gx = 20; gx < w; gx += 25) {
+                    dCtx.beginPath();
+                    dCtx.moveTo(gx, 0);
+                    dCtx.lineTo(gx, h);
+                    dCtx.stroke();
+                }
+                for (let gy = 20; gy < h; gy += 25) {
+                    dCtx.beginPath();
+                    dCtx.moveTo(0, gy);
+                    dCtx.lineTo(w, gy);
+                    dCtx.stroke();
+                }
+
+                dCtx.fillStyle = "rgba(148, 163, 184, 0.22)";
+                dCtx.strokeStyle = "#94a3b8";
+                dCtx.lineWidth = 2;
+                dCtx.beginPath();
+                dCtx.ellipse(135, 112, 74, 36, 0, 0, Math.PI * 2);
+                dCtx.fill();
+                dCtx.stroke();
+
+                dCtx.beginPath();
+                dCtx.ellipse(208, 76, 26, 17, -0.35, 0, Math.PI * 2);
+                dCtx.fill();
+                dCtx.stroke();
+
+                dCtx.fillRect(82, 140, 12, 48);
+                dCtx.fillRect(168, 140, 12, 48);
+
+                dCtx.fillStyle = "rgba(56, 189, 248, 0.42)";
+                dCtx.beginPath();
+                dCtx.ellipse(152, 104, 28, 18, -0.1, 0, Math.PI * 2);
+                dCtx.fill();
+
+                dCtx.fillStyle = "rgba(239, 68, 68, 0.78)";
+                dCtx.beginPath();
+                dCtx.arc(165, 118, 11, 0, Math.PI * 2);
+                dCtx.fill();
+
+                dCtx.fillStyle = "rgba(245, 158, 11, 0.55)";
+                dCtx.beginPath();
+                dCtx.ellipse(118, 110, 16, 14, 0.2, 0, Math.PI * 2);
+                dCtx.fill();
+
+                dCtx.fillStyle = "rgba(244, 114, 182, 0.75)";
+                dCtx.beginPath();
+                dCtx.arc(216, 72, 8, 0, Math.PI * 2);
+                dCtx.fill();
+
+                const hitPx = 135 + (animal.hitLocalX || 0.2) * 74;
+                const hitPy = 152 - (animal.hitLocalY || 0.5) * 90;
+
+                dCtx.strokeStyle = "#fde047";
+                dCtx.lineWidth = 2.5;
+                dCtx.beginPath();
+                dCtx.moveTo(hitPx - 24, hitPy - 14);
+                dCtx.lineTo(hitPx, hitPy);
+                dCtx.stroke();
+
+                dCtx.fillStyle = "#ef4444";
+                dCtx.beginPath();
+                dCtx.arc(hitPx, hitPy, 6, 0, Math.PI * 2);
+                dCtx.fill();
+                dCtx.strokeStyle = "#ffffff";
+                dCtx.lineWidth = 1.5;
+                dCtx.stroke();
+            }
+
+            function finalizeHarvestClaim() {
+                if (!activeInspectAnimal) return;
+                const a = activeInspectAnimal;
+                a.harvested = true;
+
+                const integrity = a.lastHitOrgan.indexOf("Brain") >= 0 && a.spec.hasAntlers ? 85 : 100;
+                const payout = Math.round(a.spec.basePayout * a.trophyTier.payoutMult * (integrity / 100));
+                const xpGain = Math.round(payout * 0.48);
+
+                saveData.cash += payout;
+                saveData.xp += xpGain;
+                saveData.trophies.unshift({
+                    name: a.displayName,
+                    medal: a.trophyTier.name,
+                    score: a.trophyScore,
+                    dist: Math.round(a.lastHitDist),
+                    organ: a.lastHitOrgan
+                });
+                if (saveData.trophies.length > 24) saveData.trophies.length = 24;
+
+                animals.push(spawnSingleAnimal());
+
+                persistSave();
+                activeInspectAnimal = null;
+                harvestModal.classList.add("hidden");
+                gameState = "PLAYING";
+                canvas.focus();
+                updateHUD();
+                showToast("Trophy mounted in Droptine Lodge! +$" + payout + " & +" + xpGain + " XP");
+            }
+
+            function openLodgeModal() {
+                if (gameState === "LODGE") {
+                    lodgeModal.classList.add("hidden");
+                    gameState = "PLAYING";
+                    canvas.focus();
+                    return;
+                }
+                if (gameState !== "PLAYING") return;
+
+                gameState = "LODGE";
+                player.scoped = false;
+                player.binoActive = false;
+                player.autoWalk = false;
+                try {
+                    if (document.pointerLockElement) document.exitPointerLock();
+                } catch (e) {}
+
+                renderLodgeContents();
+                lodgeModal.classList.remove("hidden");
+            }
+
+            function renderLodgeContents() {
+                document.getElementById("lodgeCash").textContent = "$" + saveData.cash.toLocaleString();
+                const shopGrid = document.getElementById("shopGrid");
+                shopGrid.innerHTML = "";
+
+                RIFLE_TIERS.forEach(r => {
+                    const owned = saveData.unlockedRifles.includes(r.id);
+                    const equipped = saveData.rifleLvl === r.id;
+                    const card = document.createElement("div");
+                    card.className = "shop-card";
+                    card.innerHTML =
+                        "<div><div style='font-weight:800; color:#fde047; font-size:0.86rem;'>" + r.name + "</div>" +
+                        "<div style='font-size:0.72rem; color:#86efac; margin:2px 0;'>" + r.caliber + " • " + r.velocity + " m/s • DMG " + r.damage + "</div>" +
+                        "<div style='font-size:0.72rem; color:#cbd5e1;'>" + r.desc + "</div></div>";
+                    const btn = document.createElement("button");
+                    btn.className = "btn-hud" + (equipped ? " active" : "");
+                    btn.textContent = equipped ? "EQUIPPED" : owned ? "EQUIP RIFLE" : "BUY ($" + r.price + ")";
+                    btn.onclick = function () {
+                        if (owned) {
+                            saveData.rifleLvl = r.id;
+                            player.ammo = r.magSize;
+                        } else if (saveData.cash >= r.price) {
+                            saveData.cash -= r.price;
+                            saveData.unlockedRifles.push(r.id);
+                            saveData.rifleLvl = r.id;
+                            player.ammo = r.magSize;
+                        } else {
+                            showToast("Not enough cash!");
+                            return;
+                        }
+                        persistSave();
+                        updateHUD();
+                        renderLodgeContents();
+                    };
+                    card.appendChild(btn);
+                    shopGrid.appendChild(card);
+                });
+
+                SCOPE_TIERS.forEach(sc => {
+                    const owned = saveData.unlockedScopes.includes(sc.id);
+                    const equipped = saveData.scopeLvl === sc.id;
+                    const card = document.createElement("div");
+                    card.className = "shop-card";
+                    card.innerHTML =
+                        "<div><div style='font-weight:800; color:#38bdf8; font-size:0.86rem;'>" + sc.name + "</div>" +
+                        "<div style='font-size:0.72rem; color:#cbd5e1; margin-top:3px;'>" + sc.desc + "</div></div>";
+                    const btn = document.createElement("button");
+                    btn.className = "btn-hud" + (equipped ? " active" : "");
+                    btn.textContent = equipped ? "EQUIPPED" : owned ? "EQUIP SCOPE" : "BUY ($" + sc.price + ")";
+                    btn.onclick = function () {
+                        if (owned) {
+                            saveData.scopeLvl = sc.id;
+                            player.targetZoom = sc.minZoom;
+                        } else if (saveData.cash >= sc.price) {
+                            saveData.cash -= sc.price;
+                            saveData.unlockedScopes.push(sc.id);
+                            saveData.scopeLvl = sc.id;
+                            player.targetZoom = sc.minZoom;
+                        } else {
+                            showToast("Not enough cash!");
+                            return;
+                        }
+                        persistSave();
+                        updateHUD();
+                        renderLodgeContents();
+                    };
+                    card.appendChild(btn);
+                    shopGrid.appendChild(card);
+                });
+
+                GEAR_UPGRADES.forEach(g => {
+                    const isOwnedPermanent = (g.id === "boots" && saveData.hasBoots) || (g.id === "callerPro" && saveData.hasCallerPro);
+                    const card = document.createElement("div");
+                    card.className = "shop-card";
+                    card.innerHTML =
+                        "<div><div style='font-weight:800; color:#4ade80; font-size:0.86rem;'>" + g.name + "</div>" +
+                        "<div style='font-size:0.72rem; color:#cbd5e1; margin-top:3px;'>" + g.desc + "</div></div>";
+                    const btn = document.createElement("button");
+                    btn.className = "btn-hud" + (isOwnedPermanent ? " active" : "");
+                    btn.textContent = isOwnedPermanent ? "OWNED" : "BUY ($" + g.price + ")";
+                    btn.onclick = function () {
+                        if (isOwnedPermanent) return;
+                        if (saveData.cash < g.price) {
+                            showToast("Not enough cash!");
+                            return;
+                        }
+                        saveData.cash -= g.price;
+                        if (g.id === "boots") saveData.hasBoots = true;
+                        else if (g.id === "callerPro") saveData.hasCallerPro = true;
+                        else if (g.id === "scentPack") saveData.scentCharges += 5;
+                        persistSave();
+                        updateHUD();
+                        renderLodgeContents();
+                    };
+                    card.appendChild(btn);
+                    shopGrid.appendChild(card);
+                });
+
+                const wall = document.getElementById("trophyWallGrid");
+                document.getElementById("trophyCount").textContent = saveData.trophies.length;
+                wall.innerHTML = "";
+                if (saveData.trophies.length === 0) {
+                    wall.innerHTML = "<div style='color:#94a3b8; font-size:0.82rem; padding:10px;'>No trophies mounted yet. Harvest game in the valley to fill your Droptine Trophy Wall!</div>";
+                } else {
+                    saveData.trophies.forEach(t => {
+                        const card = document.createElement("div");
+                        card.className = "shop-card";
+                        card.innerHTML =
+                            "<div style='display:flex; justify-content:space-between; align-items:center;'>" +
+                            "<strong style='color:#f0fdf4; font-size:0.85rem;'>" + t.name + "</strong>" +
+                            "<span class='trophy-badge medal-" + t.medal + "'>" + t.medal + "</span></div>" +
+                            "<div style='font-size:0.74rem; color:#fde047;'>Score: " + t.score + " pts • " + t.dist + "m</div>" +
+                            "<div style='font-size:0.7rem; color:#94a3b8;'>Vital: " + t.organ + "</div>";
+                        wall.appendChild(card);
+                    });
+                }
+            }
+
+            // ==========================================
+            // 8. SIMULATION UPDATE (PROVEN MOVEMENT & WILDLIFE AI)
+            // ==========================================
+            function isPressed(kName, codeName) {
+                return Boolean(keys[kName] || (codeName && keys[codeName]) || touchKeys[kName]);
+            }
+
+            function updateSimulation(dt) {
+                worldTime += dt;
+
+                // Smooth sweeping panorama camera while on COTW Reserve Title Screen
+                if (gameState === "TITLE") {
+                    player.yaw = 0.28 + Math.sin(worldTime * 0.16) * 0.48;
+                    player.pitch = Math.sin(worldTime * 0.22) * 8;
+                }
+
+                // Smooth scope zoom & recoil recovery
+                player.zoom += (player.targetZoom - player.zoom) * Math.min(1, dt * 12);
+                player.recoilPitch *= Math.pow(0.03, dt);
+                if (player.reloading > 0) {
+                    player.reloading -= dt;
+                    if (player.reloading <= 0) {
+                        player.reloading = 0;
+                        player.ammo = RIFLE_TIERS[saveData.rifleLvl].magSize;
+                        updateHUD();
+                    }
+                }
+
+                if (player.scentTimer > 0) {
+                    player.scentTimer = Math.max(0, player.scentTimer - dt);
+                }
+
+                // Breath-hold stamina & heartbeat audio
+                if (player.holdingBreath && (player.scoped || player.binoActive)) {
+                    player.breathStamina = Math.max(0, player.breathStamina - dt * 19);
+                    heartbeatAccum += dt;
+                    if (heartbeatAccum >= 0.72) {
+                        heartbeatAccum = 0;
+                        audio.playHeartbeat();
+                    }
+                    if (player.breathStamina <= 0) {
+                        player.holdingBreath = false;
+                    }
+                } else {
+                    player.breathStamina = Math.min(100, player.breathStamina + dt * 15);
+                    heartbeatAccum = 0.6;
+                }
+
+                // =========================================================
+                // PROVEN RESPONSIVE MOVEMENT & KEYBOARD CAMERA ARCHITECTURE
+                // =========================================================
+                if (gameState === "PLAYING") {
+                    const lookSpeed = player.scoped ? (1.1 / Math.max(1, player.zoom * 0.45)) : 1.75;
+                    if (isPressed("arrowleft", "ArrowLeft") || isPressed("j", "KeyJ")) player.yaw -= lookSpeed * dt;
+                    if (isPressed("arrowright", "ArrowRight") || isPressed("l", "KeyL")) player.yaw += lookSpeed * dt;
+                    if (isPressed("arrowup", "ArrowUp") || isPressed("i", "KeyI")) player.pitch = Math.min(180, player.pitch + 125 * dt);
+                    if (isPressed("arrowdown", "ArrowDown") || isPressed("k", "KeyK")) player.pitch = Math.max(-180, player.pitch - 125 * dt);
+
+                    let moveF = 0;
+                    let moveR = 0;
+                    if (isPressed("w", "KeyW") || player.autoWalk) moveF += 1;
+                    if (isPressed("s", "KeyS")) {
+                        moveF -= 1;
+                        player.autoWalk = false;
+                    }
+                    if (isPressed("d", "KeyD")) moveR += 1;
+                    if (isPressed("a", "KeyA")) moveR -= 1;
+
+                    const isMoving = moveF !== 0 || moveR !== 0;
+                    player.sprinting = Boolean(isPressed("shift", "ShiftLeft") || isPressed("shift", "ShiftRight")) && isMoving && !player.crouching && !player.scoped;
+
+                    if (isMoving) {
+                        const len = Math.hypot(moveF, moveR);
+                        moveF /= len;
+                        moveR /= len;
+
+                        // Walk (8 m/s), Sprint (15 m/s), Crouch (4.5 m/s)
+                        const speed = player.sprinting ? 15.0 : player.crouching ? 4.5 : 8.0;
+                        const forwardX = Math.sin(player.yaw);
+                        const forwardZ = Math.cos(player.yaw);
+                        const rightX = Math.cos(player.yaw);
+                        const rightZ = -Math.sin(player.yaw);
+
+                        const stepX = (forwardX * moveF + rightX * moveR) * speed * dt;
+                        const stepZ = (forwardZ * moveF + rightZ * moveR) * speed * dt;
+                        const nx = player.x + stepX;
+                        const nz = player.z + stepZ;
+
+                        // Smooth shoreline collision sliding along lake & world perimeter
+                        if (!isInsideLake(nx, nz) && Math.hypot(nx, nz) < WORLD_RADIUS - 8) {
+                            player.x = nx;
+                            player.z = nz;
+                        } else {
+                            if (!isInsideLake(nx, player.z) && Math.hypot(nx, player.z) < WORLD_RADIUS - 8) {
+                                player.x = nx;
+                            }
+                            if (!isInsideLake(player.x, nz) && Math.hypot(player.x, nz) < WORLD_RADIUS - 8) {
+                                player.z = nz;
+                            }
+                        }
+                        player.swayPhase += dt * (player.sprinting ? 11.5 : 6.5);
+                    } else {
+                        player.swayPhase += dt * 1.4;
+                    }
+
+                    // Visibility & Noise computation
+                    const bootMult = saveData.hasBoots ? 0.65 : 1.0;
+                    const targetNoise = isMoving
+                        ? (player.sprinting ? 92 : player.crouching ? 16 : 44) * bootMult
+                        : 6;
+                    const targetVis = player.crouching ? 24 : isMoving ? 62 : 42;
+                    player.noise += (targetNoise - player.noise) * Math.min(1, dt * 8);
+                    player.visibility += (targetVis - player.visibility) * Math.min(1, dt * 8);
+
+                    if (player.scoped || player.binoActive) {
+                        spotAnimalInCrosshair(false);
+                    }
+                }
+
+                // Slow-motion bullet cam decay
+                const simDt = slowMoTimer > 0 ? dt * 0.28 : dt;
+                if (slowMoTimer > 0) slowMoTimer = Math.max(0, slowMoTimer - dt);
+
+                // Update bullet tracers
+                for (let i = bulletTracers.length - 1; i >= 0; i--) {
+                    bulletTracers[i].life -= dt;
+                    if (bulletTracers[i].life <= 0) bulletTracers.splice(i, 1);
+                }
+
+                // Update Wildlife AI, Need Zone Scheduling, Bleeding & Track Cones
+                const activeSchedule = TIME_PRESETS[timeModeIdx].schedule;
+                nearbyDownedAnimal = null;
+                let nearestDownedDist = 7.5;
+
+                for (let i = 0; i < animals.length; i++) {
+                    const a = animals[i];
+                    if (a.harvested) continue;
+
+                    const distToPlayer = Math.hypot(a.x - player.x, a.z - player.z);
+
+                    if (a.state === "DOWNED") {
+                        if (distToPlayer < nearestDownedDist) {
+                            nearestDownedDist = distToPlayer;
+                            nearbyDownedAnimal = a;
+                        }
+                        continue;
+                    }
+
+                    if (a.bleedRate > 0) {
+                        a.hp -= a.bleedRate * simDt;
+                        a.bleedAccum += simDt;
+                        if (a.bleedAccum >= 0.65) {
+                            a.bleedAccum = 0;
+                            bloodTrails.push({
+                                x: a.x,
+                                z: a.z,
+                                size: a.bleedRate > 6 ? 0.34 : 0.22,
+                                vital: a.bleedRate > 6,
+                                species: a.displayName
+                            });
+                            if (bloodTrails.length > 260) bloodTrails.shift();
+                        }
+                        if (a.hp <= 0) {
+                            a.hp = 0;
+                            a.state = "DOWNED";
+                            showToast("Blood trail ended! " + a.displayName + " is down — locate & claim [E]!");
+                            continue;
+                        }
+                    }
+
+                    // Sensory Detection (Acoustic + Visual + Wind Scent)
+                    const windVecX = Math.sin(wind.angle);
+                    const windVecZ = Math.cos(wind.angle);
+                    const toAnimalX = (a.x - player.x) / Math.max(1, distToPlayer);
+                    const toAnimalZ = (a.z - player.z) / Math.max(1, distToPlayer);
+                    const downWindDot = windVecX * toAnimalX + windVecZ * toAnimalZ;
+                    const scentRisk = (downWindDot > 0.65 && distToPlayer < 85 && player.scentTimer <= 0) ? 32 : 0;
+                    const noiseRisk = distToPlayer < (player.noise * 0.72) ? (player.noise * 0.65) : 0;
+                    const visRisk = distToPlayer < (player.visibility * 0.65) ? (player.visibility * 0.45) : 0;
+                    const totalDetection = (scentRisk + noiseRisk + visRisk) * simDt * 1.4;
+
+                    if (gameState === "PLAYING" && totalDetection > 6 && a.state === "GRAZING") {
+                        a.alertLevel = Math.min(100, a.alertLevel + totalDetection);
+                        if (a.alertLevel >= 100) {
+                            a.state = a.spec.aggressive && distToPlayer < 26 ? "CHARGING" : "FLEEING";
+                            if (a.state === "FLEEING") {
+                                a.heading = Math.atan2(a.x - player.x, a.z - player.z);
+                            }
+                        } else if (a.alertLevel > 45) {
+                            a.state = "ALERT";
+                            a.stateTimer = 3.5;
+                        }
+                    } else if (a.state === "ALERT") {
+                        a.stateTimer -= simDt;
+                        if (a.stateTimer <= 0) {
+                            a.state = "GRAZING";
+                            a.alertLevel = 0;
+                        }
+                    }
+
+                    // Locomotion & Need Zone drift
+                    let moveSpeed = 0;
+                    if (a.state === "GRAZING") {
+                        a.stateTimer -= simDt;
+                        if (a.stateTimer <= 0) {
+                            a.stateTimer = 3.5 + Math.random() * 5.5;
+                            // Gently drift toward matching active Need Zone (Drink / Eat / Rest)
+                            let targetZone = null;
+                            let bestZDist = 9999;
+                            for (let nzIdx = 0; nzIdx < needZones.length; nzIdx++) {
+                                const nz = needZones[nzIdx];
+                                if (nz.type === activeSchedule) {
+                                    const zd = Math.hypot(nz.x - a.x, nz.z - a.z);
+                                    if (zd < bestZDist) {
+                                        bestZDist = zd;
+                                        targetZone = nz;
+                                    }
+                                }
+                            }
+                            if (targetZone && bestZDist > targetZone.radius && Math.random() < 0.55) {
+                                a.heading = Math.atan2(targetZone.x - a.x, targetZone.z - a.z) + (Math.random() - 0.5) * 0.6;
+                            } else {
+                                a.heading += (Math.random() - 0.5) * 1.6;
+                            }
+                        }
+                        moveSpeed = a.spec.speed * 0.14;
+                    } else if (a.state === "FLEEING") {
+                        moveSpeed = a.spec.speed;
+                        if (distToPlayer > 145) {
+                            a.state = "GRAZING";
+                            a.alertLevel = 0;
+                        }
+                    } else if (a.state === "CHARGING") {
+                        a.heading = Math.atan2(player.x - a.x, player.z - a.z);
+                        moveSpeed = a.spec.speed * 0.92;
+                        if (distToPlayer < 2.6) {
+                            player.x -= Math.sin(a.heading) * 6;
+                            player.z -= Math.cos(a.heading) * 6;
+                            a.state = "FLEEING";
+                            a.heading += Math.PI;
+                            showToast("Charged by " + a.displayName + "! Keep distance or take a vital shot!");
+                        }
+                    }
+
+                    if (moveSpeed > 0.1) {
+                        const nx = a.x + Math.sin(a.heading) * moveSpeed * simDt;
+                        const nz = a.z + Math.cos(a.heading) * moveSpeed * simDt;
+                        if (isInsideLake(nx, nz) || Math.hypot(nx, nz) > WORLD_RADIUS - 12) {
+                            a.heading += Math.PI * 0.72;
+                        } else {
+                            a.x = nx;
+                            a.z = nz;
+                        }
+                        a.gaitPhase += moveSpeed * simDt * 1.35;
+
+                        a.trackAccum += moveSpeed * simDt;
+                        if (a.trackAccum >= 9.5) {
+                            a.trackAccum = 0;
+                            trackCones.push({
+                                x: a.x,
+                                z: a.z,
+                                heading: a.heading,
+                                species: a.displayName
+                            });
+                            if (trackCones.length > 140) trackCones.shift();
+                        }
+                    }
+                }
+
+                if (nearbyDownedAnimal && gameState === "PLAYING") {
+                    actionPrompt.style.display = "block";
+                    actionPrompt.textContent = "🦌 Press [E] or Click to Inspect & Claim " + nearbyDownedAnimal.displayName;
+                } else {
+                    actionPrompt.style.display = "none";
+                }
+
+                updateTelemetryMeters();
+            }
+
+            function updateTelemetryMeters() {
+                const visPct = Math.round(player.visibility);
+                const noisePct = Math.round(player.noise);
+                const breathPct = Math.round(player.breathStamina);
+
+                document.getElementById("visVal").textContent = visPct + "%";
+                const visBar = document.getElementById("visBar");
+                visBar.style.width = visPct + "%";
+                visBar.style.backgroundColor = visPct > 65 ? "#ef4444" : visPct > 40 ? "#f59e0b" : "#22c55e";
+
+                document.getElementById("noiseVal").textContent = noisePct + "%";
+                const noiseBar = document.getElementById("noiseBar");
+                noiseBar.style.width = noisePct + "%";
+                noiseBar.style.backgroundColor = noisePct > 65 ? "#ef4444" : noisePct > 35 ? "#f59e0b" : "#22c55e";
+
+                const scentPct = Math.round((player.scentTimer / 90) * 100);
+                document.getElementById("scentVal").textContent = player.scentTimer > 0 ? Math.ceil(player.scentTimer) + "s Active" : "Ready [G] (" + saveData.scentCharges + ")";
+                document.getElementById("scentBar").style.width = scentPct + "%";
+
+                document.getElementById("breathVal").textContent = breathPct + "%";
+                const breathBar = document.getElementById("breathBar");
+                breathBar.style.width = breathPct + "%";
+                breathBar.style.backgroundColor = breathPct < 30 ? "#ef4444" : "#4ade80";
+            }
+
+            function updateHUD() {
+                const lvl = 1 + Math.floor(saveData.xp / 500);
+                const rifle = RIFLE_TIERS[saveData.rifleLvl];
+                const scope = SCOPE_TIERS[saveData.scopeLvl];
+                const atm = TIME_PRESETS[timeModeIdx];
+
+                document.getElementById("hudCash").textContent = "$" + saveData.cash.toLocaleString();
+                document.getElementById("hudLevel").textContent = "Hunter Lvl " + lvl + " (" + saveData.xp + " XP)";
+                document.getElementById("hudTime").textContent = atm.name + " (" + atm.clock + ")";
+
+                const dirs = ["N", "NE", "E", "SE", "S", "SW", "W", "NW"];
+                const dirIdx = Math.round(((wind.angle % (Math.PI * 2)) + Math.PI * 2) / (Math.PI / 4)) % 8;
+                document.getElementById("hudWind").textContent = "Wind: " + wind.speedMph.toFixed(1) + " mph " + dirs[dirIdx];
+
+                document.getElementById("hudRifleName").textContent = rifle.name;
+                document.getElementById("hudRifleBallistics").textContent =
+                    "Muzzle: " + rifle.velocity + " m/s • Scope: " + (player.scoped ? player.zoom.toFixed(1) + "x" : scope.minZoom + "x–" + scope.maxZoom + "x");
+                document.getElementById("hudAmmoText").textContent = player.ammo + " / " + rifle.magSize + " [R]";
+
+                const shells = document.getElementById("shellContainer");
+                shells.innerHTML = "";
+                for (let i = 0; i < rifle.magSize; i++) {
+                    const div = document.createElement("div");
+                    div.className = "shell-icon" + (i >= player.ammo ? " spent" : "");
+                    shells.appendChild(div);
+                }
+
+                document.getElementById("btnScope").classList.toggle("active", player.scoped);
+                document.getElementById("btnBino").classList.toggle("active", player.binoActive);
+                document.getElementById("btnCrouch").classList.toggle("active", player.crouching);
+                document.getElementById("btnAutoWalk").classList.toggle("active", player.autoWalk);
+                document.getElementById("btnBreath").classList.toggle("active", player.holdingBreath);
+                document.getElementById("btnToggleGps").classList.toggle("active", gpsVisible);
+            }
+
+            // ==========================================
+            // 9. 3D RENDERING ENGINE (TERRAIN, LAKE, WILDLIFE, OPTICS)
+            // ==========================================
+            function renderScene() {
+                const atm = TIME_PRESETS[timeModeIdx];
+                const fovRad = getCurrentFovRad();
+                const focalLen = (viewW * 0.5) / Math.max(0.05, Math.tan(fovRad * 0.5));
+                const horizonY = viewH * 0.48 + player.pitch + player.recoilPitch;
+                const sinY = Math.sin(player.yaw);
+                const cosY = Math.cos(player.yaw);
+                const playerElev = getTerrainHeight(player.x, player.z) + (player.crouching ? 1.05 : 1.72);
+
+                // 1. Sky Gradient & Sun Disc
+                const skyGrad = ctx.createLinearGradient(0, 0, 0, Math.max(80, horizonY));
+                skyGrad.addColorStop(0, atm.skyTop);
+                skyGrad.addColorStop(0.58, atm.skyMid);
+                skyGrad.addColorStop(1, atm.skyHorizon);
+                ctx.fillStyle = skyGrad;
+                ctx.fillRect(0, 0, viewW, viewH);
+
+                const sunScreenX = viewW * atm.sunX - Math.sin(player.yaw * 0.4) * 140;
+                const sunScreenY = Math.max(40, horizonY * atm.sunY * 2.1);
+                const sunGlow = ctx.createRadialGradient(sunScreenX, sunScreenY, 8, sunScreenX, sunScreenY, 130);
+                sunGlow.addColorStop(0, atm.sunColor);
+                sunGlow.addColorStop(0.3, "rgba(254, 240, 138, 0.35)");
+                sunGlow.addColorStop(1, "rgba(254, 240, 138, 0)");
+                ctx.fillStyle = sunGlow;
+                ctx.fillRect(0, 0, viewW, Math.max(100, horizonY));
+
+                // 2. Distant Parallax Mountain Ridges
+                drawMountainRidge(horizonY, 0.25, 68, atm.ridgeFar, 0.0045);
+                drawMountainRidge(horizonY, 0.48, 38, atm.ridgeNear, 0.0082);
+
+                // 3. 3D Undulating Heightfield Terrain Ground Strips + Winding Dirt Trail
+                const slices = 48;
+                for (let s = slices - 1; s >= 0; s--) {
+                    const t0 = s / slices;
+                    const t1 = (s + 1) / slices;
+                    const z0 = 1.6 + Math.pow(t0, 1.85) * 245;
+                    const z1 = 1.6 + Math.pow(t1, 1.85) * 245;
+
+                    const midZ = (z0 + z1) * 0.5;
+                    const sampleX = player.x + sinY * midZ;
+                    const sampleZ = player.z + cosY * midZ;
+                    const h0 = getTerrainHeight(player.x + sinY * z0, player.z + cosY * z0);
+                    const h1 = getTerrainHeight(player.x + sinY * z1, player.z + cosY * z1);
+
+                    const y0 = horizonY + ((playerElev - h0) / z0) * focalLen;
+                    const y1 = horizonY + ((playerElev - h1) / z1) * focalLen;
+                    const topY = Math.min(y0, y1);
+                    const botY = Math.max(y0, y1) + 2;
+
+                    if (botY < 0 || topY > viewH) continue;
+
+                    const checker = (Math.floor(sampleX * 0.14) + Math.floor(sampleZ * 0.14)) & 1;
+                    const baseRgb = checker ? atm.groundLight : atm.groundDark;
+                    const fog = Math.min(0.84, z0 / 265);
+                    ctx.fillStyle = lerpColor(baseRgb, atm.fogRgb, fog);
+                    ctx.fillRect(0, topY, viewW, botY - topY);
+
+                    // Winding dirt trail overlay
+                    const trailWorldX = Math.sin(sampleZ * 0.032) * 24 + 8;
+                    const dxTrail = trailWorldX - player.x;
+                    const dzTrail = sampleZ - player.z;
+                    const camZTrail = dxTrail * sinY + dzTrail * cosY;
+                    if (camZTrail > 2 && camZTrail < 210 && !isInsideLake(trailWorldX, sampleZ)) {
+                        const camXTrail = dxTrail * cosY - dzTrail * sinY;
+                        const sxTrail = viewW * 0.5 + (camXTrail / camZTrail) * focalLen;
+                        const trailW = Math.max(4, (4.2 / camZTrail) * focalLen);
+                        ctx.fillStyle = lerpColor([124, 98, 68], atm.fogRgb, fog);
+                        ctx.fillRect(sxTrail - trailW * 0.5, topY, trailW, botY - topY);
+                    }
+                }
+
+                // 4. Terrain-Conforming Subdivided 3D Alpine Lake Basin
+                renderTerrainConformingLake(sinY, cosY, horizonY, focalLen, playerElev, atm);
+
+                // 5. Directional Glowing Footprint Track Cones
+                for (let i = 0; i < trackCones.length; i++) {
+                    const tc = trackCones[i];
+                    const dx = tc.x - player.x;
+                    const dz = tc.z - player.z;
+                    const camZ = dx * sinY + dz * cosY;
+                    if (camZ < 1.5 || camZ > 110) continue;
+                    const camX = dx * cosY - dz * sinY;
+                    const sx = viewW * 0.5 + (camX / camZ) * focalLen;
+                    const groundY = getTerrainHeight(tc.x, tc.z);
+                    const sy = horizonY + ((playerElev - groundY) / camZ) * focalLen;
+                    const r = Math.max(3, (0.42 / camZ) * focalLen);
+
+                    ctx.save();
+                    ctx.translate(sx, sy);
+                    ctx.rotate(tc.heading - player.yaw);
+                    ctx.fillStyle = "rgba(56, 189, 248, 0.78)";
+                    ctx.beginPath();
+                    ctx.moveTo(0, -r * 1.4);
+                    ctx.lineTo(r * 0.9, r);
+                    ctx.lineTo(-r * 0.9, r);
+                    ctx.closePath();
+                    ctx.fill();
+                    ctx.restore();
+                }
+
+                // 6. Crimson Red Blood Trails
+                for (let i = 0; i < bloodTrails.length; i++) {
+                    const bt = bloodTrails[i];
+                    const dx = bt.x - player.x;
+                    const dz = bt.z - player.z;
+                    const camZ = dx * sinY + dz * cosY;
+                    if (camZ < 1.2 || camZ > 140) continue;
+                    const camX = dx * cosY - dz * sinY;
+                    const sx = viewW * 0.5 + (camX / camZ) * focalLen;
+                    const groundY = getTerrainHeight(bt.x, bt.z);
+                    const sy = horizonY + ((playerElev - groundY) / camZ) * focalLen;
+                    const rad = Math.max(2.6, (bt.size / camZ) * focalLen);
+
+                    ctx.fillStyle = bt.vital ? "rgba(220, 38, 38, 0.95)" : "rgba(185, 28, 28, 0.88)";
+                    ctx.beginPath();
+                    ctx.ellipse(sx, sy, rad * 1.25, rad * 0.68, 0, 0, Math.PI * 2);
+                    ctx.fill();
+                }
+
+                // 7. Depth-Sorted 3D Renderables (Trees, Boulders, Grass, Wildflowers, Wildlife)
+                const renderList = [];
+
+                for (let i = 0; i < trees.length; i++) {
+                    const t = trees[i];
+                    const dx = t.x - player.x;
+                    const dz = t.z - player.z;
+                    const camZ = dx * sinY + dz * cosY;
+                    if (camZ < 1.5 || camZ > 245) continue;
+                    const camX = dx * cosY - dz * sinY;
+                    const sx = viewW * 0.5 + (camX / camZ) * focalLen;
+                    if (sx < -160 || sx > viewW + 160) continue;
+                    renderList.push({ kind: "tree", obj: t, sx: sx, camZ: camZ });
+                }
+
+                for (let i = 0; i < boulders.length; i++) {
+                    const b = boulders[i];
+                    const dx = b.x - player.x;
+                    const dz = b.z - player.z;
+                    const camZ = dx * sinY + dz * cosY;
+                    if (camZ < 1.5 || camZ > 210) continue;
+                    const camX = dx * cosY - dz * sinY;
+                    const sx = viewW * 0.5 + (camX / camZ) * focalLen;
+                    if (sx < -120 || sx > viewW + 120) continue;
+                    renderList.push({ kind: "boulder", obj: b, sx: sx, camZ: camZ });
+                }
+
+                for (let i = 0; i < grassTufts.length; i++) {
+                    const g = grassTufts[i];
+                    const dx = g.x - player.x;
+                    const dz = g.z - player.z;
+                    const camZ = dx * sinY + dz * cosY;
+                    if (camZ < 1.2 || camZ > 95) continue;
+                    const camX = dx * cosY - dz * sinY;
+                    const sx = viewW * 0.5 + (camX / camZ) * focalLen;
+                    if (sx < -80 || sx > viewW + 80) continue;
+                    renderList.push({ kind: "grass", obj: g, sx: sx, camZ: camZ });
+                }
+
+                for (let i = 0; i < wildflowers.length; i++) {
+                    const f = wildflowers[i];
+                    const dx = f.x - player.x;
+                    const dz = f.z - player.z;
+                    const camZ = dx * sinY + dz * cosY;
+                    if (camZ < 1.2 || camZ > 72) continue;
+                    const camX = dx * cosY - dz * sinY;
+                    const sx = viewW * 0.5 + (camX / camZ) * focalLen;
+                    if (sx < -50 || sx > viewW + 50) continue;
+                    renderList.push({ kind: "flower", obj: f, sx: sx, camZ: camZ });
+                }
+
+                for (let i = 0; i < animals.length; i++) {
+                    const a = animals[i];
+                    if (a.harvested) continue;
+                    const dx = a.x - player.x;
+                    const dz = a.z - player.z;
+                    const camZ = dx * sinY + dz * cosY;
+                    if (camZ < 1.6 || camZ > 320) continue;
+                    const camX = dx * cosY - dz * sinY;
+                    const sx = viewW * 0.5 + (camX / camZ) * focalLen;
+                    if (sx < -220 || sx > viewW + 220) continue;
+                    renderList.push({ kind: "animal", obj: a, sx: sx, camZ: camZ });
+                }
+
+                renderList.sort(function (a, b) { return b.camZ - a.camZ; });
+
+                for (let i = 0; i < renderList.length; i++) {
+                    const item = renderList[i];
+                    const fog = Math.min(0.76, item.camZ / 290);
+                    if (item.kind === "animal") {
+                        drawDetailedAnimal(item.obj, item.sx, item.camZ, horizonY, focalLen, playerElev, fog, atm.fogRgb);
+                    } else {
+                        drawForestProp(item.kind, item.obj, item.sx, item.camZ, horizonY, focalLen, playerElev, fog, atm.fogRgb);
+                    }
+                }
+
+                // 8. Bullet Tracers
+                for (let i = 0; i < bulletTracers.length; i++) {
+                    const tr = bulletTracers[i];
+                    const dx1 = tr.x1 - player.x;
+                    const dz1 = tr.z1 - player.z;
+                    const z1 = dx1 * sinY + dz1 * cosY;
+                    if (z1 <= 2) continue;
+                    const x1 = dx1 * cosY - dz1 * sinY;
+                    const sx1 = viewW * 0.5 + (x1 / z1) * focalLen;
+                    const sy1 = horizonY + ((playerElev - tr.y1) / z1) * focalLen;
+
+                    ctx.save();
+                    ctx.strokeStyle = "rgba(254, 240, 138, " + (tr.life * 1.8) + ")";
+                    ctx.lineWidth = 2.4;
+                    ctx.beginPath();
+                    ctx.moveTo(viewW * 0.5, viewH * 0.5 + 14);
+                    ctx.lineTo(sx1, sy1);
+                    ctx.stroke();
+                    ctx.restore();
+                }
+
+                // 9. First-Person Rifle Model OR Optics Overlay (only when actively playing)
+                if (gameState !== "TITLE") {
+                    if (player.scoped) {
+                        drawScopeOverlay();
+                    } else if (player.binoActive) {
+                        drawBinocularsOverlay();
+                    } else {
+                        drawFirstPersonRifle();
+                        drawHipCrosshair();
+                    }
+
+                    renderCompass();
+                    if (gpsVisible) renderHuntermateGPS();
+                }
+            }
+
+            function drawMountainRidge(horizonY, parallaxMult, maxHeight, color, freq) {
+                ctx.fillStyle = color;
+                ctx.beginPath();
+                ctx.moveTo(0, horizonY + 8);
+                for (let x = 0; x <= viewW + 24; x += 24) {
+                    const worldAngle = player.yaw * parallaxMult + (x / viewW) * 1.4;
+                    const h = (Math.sin(worldAngle / freq * 0.012) * 0.5 + 0.5) * maxHeight +
+                              (Math.cos(worldAngle / freq * 0.029) * 0.5 + 0.5) * (maxHeight * 0.45);
+                    ctx.lineTo(x, horizonY - h);
+                }
+                ctx.lineTo(viewW, horizonY + 8);
+                ctx.closePath();
+                ctx.fill();
+            }
+
+            function renderTerrainConformingLake(sinY, cosY, horizonY, focalLen, playerElev, atm) {
+                const segsA = 28;
+                const rings = 5;
+                const waterPolys = [];
+
+                for (let r = 0; r < rings; r++) {
+                    const r0 = (r / rings) * 1.18;
+                    const r1 = ((r + 1) / rings) * 1.18;
+                    for (let s = 0; s < segsA; s++) {
+                        const a0 = (s / segsA) * Math.PI * 2;
+                        const a1 = ((s + 1) / segsA) * Math.PI * 2;
+                        const corners = [
+                            { x: LAKE_CENTER.x + Math.cos(a0) * LAKE_CENTER.rx * r0, z: LAKE_CENTER.z + Math.sin(a0) * LAKE_CENTER.rz * r0 },
+                            { x: LAKE_CENTER.x + Math.cos(a1) * LAKE_CENTER.rx * r0, z: LAKE_CENTER.z + Math.sin(a1) * LAKE_CENTER.rz * r0 },
+                            { x: LAKE_CENTER.x + Math.cos(a1) * LAKE_CENTER.rx * r1, z: LAKE_CENTER.z + Math.sin(a1) * LAKE_CENTER.rz * r1 },
+                            { x: LAKE_CENTER.x + Math.cos(a0) * LAKE_CENTER.rx * r1, z: LAKE_CENTER.z + Math.sin(a0) * LAKE_CENTER.rz * r1 }
+                        ];
+
+                        let avgZ = 0;
+                        let valid = true;
+                        let submergedCount = 0;
+                        const pts = [];
+
+                        for (let c = 0; c < 4; c++) {
+                            const wx = corners[c].x;
+                            const wz = corners[c].z;
+                            const bedY = getTerrainHeight(wx, wz);
+                            if (bedY < WATER_LEVEL + 0.08) submergedCount++;
+
+                            const dx = wx - player.x;
+                            const dz = wz - player.z;
+                            const camZ = dx * sinY + dz * cosY;
+                            if (camZ <= 1.2 || camZ > 260) {
+                                valid = false;
+                                break;
+                            }
+                            const camX = dx * cosY - dz * sinY;
+                            const surfY = Math.max(WATER_LEVEL, bedY);
+                            const sx = viewW * 0.5 + (camX / camZ) * focalLen;
+                            const sy = horizonY + ((playerElev - surfY) / camZ) * focalLen;
+                            pts.push({ sx: sx, sy: sy });
+                            avgZ += camZ;
+                        }
+
+                        if (!valid || submergedCount === 0) continue;
+                        waterPolys.push({
+                            pts: pts,
+                            depth: avgZ * 0.25,
+                            isShoreRing: r >= rings - 2
+                        });
+                    }
+                }
+
+                waterPolys.sort(function (a, b) { return b.depth - a.depth; });
+
+                ctx.save();
+                for (let i = 0; i < waterPolys.length; i++) {
+                    const wp = waterPolys[i];
+                    ctx.beginPath();
+                    ctx.moveTo(wp.pts[0].sx, wp.pts[0].sy);
+                    ctx.lineTo(wp.pts[1].sx, wp.pts[1].sy);
+                    ctx.lineTo(wp.pts[2].sx, wp.pts[2].sy);
+                    ctx.lineTo(wp.pts[3].sx, wp.pts[3].sy);
+                    ctx.closePath();
+
+                    if (wp.isShoreRing) {
+                        ctx.fillStyle = "#7c6f57";
+                        ctx.fill();
+                        ctx.fillStyle = atm.lakeColor;
+                        ctx.globalAlpha = 0.72;
+                        ctx.fill();
+                        ctx.globalAlpha = 1.0;
+                    } else {
+                        ctx.fillStyle = atm.lakeColor;
+                        ctx.fill();
+                    }
+                }
+
+                const cdx = LAKE_CENTER.x - player.x;
+                const cdz = LAKE_CENTER.z - player.z;
+                const cCamZ = cdx * sinY + cdz * cosY;
+                if (cCamZ > 5 && cCamZ < 220) {
+                    const cCamX = cdx * cosY - cdz * sinY;
+                    const csx = viewW * 0.5 + (cCamX / cCamZ) * focalLen;
+                    const csy = horizonY + ((playerElev - WATER_LEVEL) / cCamZ) * focalLen;
+                    const rx = Math.max(4, (LAKE_CENTER.rx * 0.55 / cCamZ) * focalLen);
+                    const ry = Math.max(2, (LAKE_CENTER.rz * 0.22 / cCamZ) * focalLen);
+                    ctx.strokeStyle = "rgba(224, 242, 254, 0.34)";
+                    ctx.lineWidth = 1.4;
+                    for (let w = -2; w <= 2; w++) {
+                        const off = Math.sin(worldTime * 2.1 + w * 1.3) * (rx * 0.14);
+                        ctx.beginPath();
+                        ctx.moveTo(csx - rx * 0.45 + off, csy + w * ry * 0.28);
+                        ctx.lineTo(csx + rx * 0.45 + off, csy + w * ry * 0.28);
+                        ctx.stroke();
+                    }
+                }
+                ctx.restore();
+            }
+
+            // Alpha-clean trees, boulders, grass & wildflowers with pure RGB distance fog interpolation (zero grey fog boxes)
+            function drawForestProp(kind, p, sx, camZ, horizonY, focalLen, playerElev, fog, fogRgb) {
+                const groundY = getTerrainHeight(p.x, p.z);
+                const sy = horizonY + ((playerElev - groundY) / camZ) * focalLen;
+
+                ctx.save();
+                if (kind === "tree") {
+                    const h = (p.height / camZ) * focalLen;
+                    const r = (p.radius / camZ) * focalLen;
+
+                    ctx.fillStyle = "rgba(5, 12, 8, 0.28)";
+                    ctx.beginPath();
+                    ctx.ellipse(sx + r * 0.3, sy, r * 1.15, r * 0.32, 0, 0, Math.PI * 2);
+                    ctx.fill();
+
+                    ctx.fillStyle = lerpColor(p.type === "birch" ? [226, 232, 240] : [69, 39, 21], fogRgb, fog);
+                    ctx.fillRect(sx - r * 0.16, sy - h * 0.34, r * 0.32, h * 0.34);
+
+                    if (p.type === "pine") {
+                        const pineTiers = [[20, 56, 36], [27, 77, 50], [36, 99, 64]];
+                        for (let tier = 0; tier < 3; tier++) {
+                            const tierW = r * (1.25 - tier * 0.28);
+                            const tierTop = sy - h * (0.58 + tier * 0.21);
+                            const tierBot = sy - h * (0.24 + tier * 0.21);
+                            ctx.fillStyle = lerpColor(pineTiers[tier], fogRgb, fog);
+                            ctx.beginPath();
+                            ctx.moveTo(sx, tierTop);
+                            ctx.lineTo(sx + tierW, tierBot);
+                            ctx.lineTo(sx - tierW, tierBot);
+                            ctx.closePath();
+                            ctx.fill();
+                        }
+                    } else {
+                        ctx.fillStyle = lerpColor([77, 124, 15], fogRgb, fog);
+                        ctx.beginPath();
+                        ctx.arc(sx, sy - h * 0.62, r * 1.15, 0, Math.PI * 2);
+                        ctx.fill();
+                        ctx.fillStyle = lerpColor([101, 163, 13], fogRgb, fog);
+                        ctx.beginPath();
+                        ctx.arc(sx - r * 0.3, sy - h * 0.72, r * 0.85, 0, Math.PI * 2);
+                        ctx.fill();
+                    }
+                } else if (kind === "boulder") {
+                    const w = (p.w / camZ) * focalLen;
+                    const h = (p.h / camZ) * focalLen;
+                    ctx.fillStyle = lerpColor([87, 83, 78], fogRgb, fog);
+                    ctx.beginPath();
+                    ctx.ellipse(sx, sy - h * 0.42, w * 0.6, h * 0.5, 0, 0, Math.PI * 2);
+                    ctx.fill();
+                    ctx.fillStyle = lerpColor([120, 113, 108], fogRgb, fog);
+                    ctx.beginPath();
+                    ctx.ellipse(sx - w * 0.14, sy - h * 0.52, w * 0.38, h * 0.3, 0, 0, Math.PI * 2);
+                    ctx.fill();
+                } else if (kind === "grass") {
+                    const h = ((0.75 * p.scale) / camZ) * focalLen;
+                    const sway = Math.sin(worldTime * 2.4 + p.x) * (h * 0.16);
+                    ctx.strokeStyle = lerpColor([77, 124, 15], fogRgb, fog);
+                    ctx.lineWidth = Math.max(1, h * 0.08);
+                    for (let b = -2; b <= 2; b++) {
+                        ctx.beginPath();
+                        ctx.moveTo(sx + b * h * 0.14, sy);
+                        ctx.lineTo(sx + b * h * 0.22 + sway, sy - h);
+                        ctx.stroke();
+                    }
+                } else if (kind === "flower") {
+                    const r = Math.max(1.8, (0.14 / camZ) * focalLen);
+                    ctx.fillStyle = p.color;
+                    ctx.beginPath();
+                    ctx.arc(sx, sy - r * 2.2, r, 0, Math.PI * 2);
+                    ctx.fill();
+                }
+                ctx.restore();
+            }
+
+            // ==========================================
+            // LAYERED WILDLIFE ANATOMY WITH DROPTINE RACKS
+            // ==========================================
+            function drawDetailedAnimal(a, sx, camZ, horizonY, focalLen, playerElev, fog, fogRgb) {
+                const groundY = getTerrainHeight(a.x, a.z);
+                const sy = horizonY + ((playerElev - groundY) / camZ) * focalLen;
+                const scale = a.trophyTier.sizeMult;
+                const w = ((a.spec.width * scale) / camZ) * focalLen;
+                const h = ((a.spec.height * scale) / camZ) * focalLen;
+
+                const relAngle = a.heading - player.yaw;
+                const dirSign = Math.sin(relAngle) >= 0 ? 1 : -1;
+                const profileFactor = Math.max(0.45, Math.abs(Math.sin(relAngle)));
+                const bodyW = w * profileFactor;
+
+                const coatMainCol = lerpColor(a.spec.coatMain, fogRgb, fog * 0.72);
+                const coatBellyCol = lerpColor(a.spec.coatBelly, fogRgb, fog * 0.72);
+                const coatDarkCol = lerpColor(a.spec.coatDark, fogRgb, fog * 0.72);
+
+                ctx.save();
+                ctx.translate(sx, sy);
+
+                ctx.fillStyle = "rgba(4, 10, 6, 0.36)";
+                ctx.beginPath();
+                ctx.ellipse(0, 0, bodyW * 0.58, Math.max(2, h * 0.12), 0, 0, Math.PI * 2);
+                ctx.fill();
+
+                if (a.state === "DOWNED") {
+                    ctx.rotate(dirSign * 0.18);
+                    ctx.fillStyle = coatMainCol;
+                    ctx.beginPath();
+                    ctx.ellipse(0, -h * 0.22, bodyW * 0.56, h * 0.24, 0, 0, Math.PI * 2);
+                    ctx.fill();
+                    ctx.restore();
+                    drawAnimalBadge(a, sx, sy - h * 0.55, camZ, true);
+                    return;
+                }
+
+                ctx.scale(dirSign, 1);
+                const stride = Math.sin(a.gaitPhase) * (bodyW * 0.14);
+
+                ctx.strokeStyle = coatDarkCol;
+                ctx.lineWidth = Math.max(1.5, bodyW * 0.065);
+                ctx.lineCap = "round";
+                drawArticulatedLeg(-bodyW * 0.28 - stride * 0.7, -h * 0.46, -bodyW * 0.32 - stride, 0);
+                drawArticulatedLeg(bodyW * 0.24 + stride * 0.7, -h * 0.46, bodyW * 0.28 + stride, 0);
+
+                ctx.fillStyle = coatMainCol;
+                ctx.beginPath();
+                ctx.ellipse(0, -h * 0.54, bodyW * 0.52, h * 0.24, 0, 0, Math.PI * 2);
+                ctx.fill();
+
+                if (a.spec.hasHump) {
+                    ctx.beginPath();
+                    ctx.arc(bodyW * 0.26, -h * 0.72, h * 0.18, 0, Math.PI * 2);
+                    ctx.fill();
+                }
+
+                ctx.fillStyle = coatBellyCol;
+                ctx.beginPath();
+                ctx.ellipse(0, -h * 0.43, bodyW * 0.42, h * 0.11, 0, 0, Math.PI);
+                ctx.fill();
+
+                ctx.strokeStyle = coatMainCol;
+                ctx.lineWidth = Math.max(1.8, bodyW * 0.075);
+                drawArticulatedLeg(-bodyW * 0.24 + stride, -h * 0.46, -bodyW * 0.26 + stride * 1.2, 0);
+                drawArticulatedLeg(bodyW * 0.28 - stride, -h * 0.46, bodyW * 0.30 - stride * 1.2, 0);
+
+                ctx.fillStyle = coatBellyCol;
+                ctx.beginPath();
+                ctx.ellipse(-bodyW * 0.52, -h * 0.62, bodyW * 0.12, h * 0.08, -0.4, 0, Math.PI * 2);
+                ctx.fill();
+
+                const headX = bodyW * 0.48;
+                const headY = -h * (a.state === "ALERT" ? 0.88 : 0.78);
+                ctx.fillStyle = coatMainCol;
+                ctx.beginPath();
+                ctx.moveTo(bodyW * 0.28, -h * 0.62);
+                ctx.lineTo(headX, headY);
+                ctx.lineTo(headX + bodyW * 0.12, headY + h * 0.14);
+                ctx.lineTo(bodyW * 0.34, -h * 0.44);
+                ctx.closePath();
+                ctx.fill();
+
+                ctx.beginPath();
+                ctx.ellipse(headX + bodyW * 0.08, headY, bodyW * 0.17, h * 0.11, 0.12, 0, Math.PI * 2);
+                ctx.fill();
+
+                const eyeR = Math.max(1.2, h * 0.025);
+                ctx.fillStyle = "#0f172a";
+                ctx.beginPath();
+                ctx.arc(headX + bodyW * 0.1, headY - h * 0.02, eyeR, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.fillStyle = "#ffffff";
+                ctx.beginPath();
+                ctx.arc(headX + bodyW * 0.11, headY - h * 0.03, eyeR * 0.4, 0, Math.PI * 2);
+                ctx.fill();
+
+                if (a.spec.hasTusks) {
+                    ctx.strokeStyle = "#fefce8";
+                    ctx.lineWidth = Math.max(1.5, h * 0.03);
+                    ctx.beginPath();
+                    ctx.arc(headX + bodyW * 0.2, headY + h * 0.03, h * 0.07, 0.2, 2.3);
+                    ctx.stroke();
+                }
+
+                if (a.spec.hasAntlers && a.isMale) {
+                    const antScale = a.trophyTier.antlerMult;
+                    const baseX = headX + bodyW * 0.02;
+                    const baseY = headY - h * 0.08;
+                    ctx.strokeStyle = "#f5f5f4";
+                    ctx.lineWidth = Math.max(1.4, h * 0.026);
+
+                    ctx.beginPath();
+                    ctx.moveTo(baseX, baseY);
+                    ctx.quadraticCurveTo(
+                        baseX - bodyW * 0.12 * antScale,
+                        baseY - h * 0.34 * antScale,
+                        baseX + bodyW * 0.16 * antScale,
+                        baseY - h * 0.38 * antScale
+                    );
+                    ctx.stroke();
+
+                    const tineCount = Math.min(5, Math.floor(a.antlerPoints / 2));
+                    for (let t = 0; t < tineCount; t++) {
+                        const frac = (t + 1) / (tineCount + 1);
+                        const tx = baseX + (frac - 0.25) * bodyW * 0.24 * antScale;
+                        const ty = baseY - (0.18 + frac * 0.18) * h * antScale;
+                        ctx.beginPath();
+                        ctx.moveTo(tx, ty);
+                        ctx.lineTo(tx + bodyW * 0.03, ty - h * 0.16 * antScale);
+                        ctx.stroke();
+                    }
+
+                    if (a.hasDroptine) {
+                        ctx.strokeStyle = "#fde047";
+                        ctx.lineWidth = Math.max(1.8, h * 0.03);
+                        ctx.beginPath();
+                        ctx.moveTo(baseX - bodyW * 0.04 * antScale, baseY - h * 0.22 * antScale);
+                        ctx.lineTo(baseX - bodyW * 0.06 * antScale, baseY + h * 0.05 * antScale);
+                        ctx.stroke();
+                    }
+                }
+
+                // X-Ray Internal Vital Organs Overlay when Holding Breath [F] in Scope/Binos
+                if ((player.scoped || player.binoActive) && player.holdingBreath) {
+                    ctx.fillStyle = "rgba(56, 189, 248, 0.58)";
+                    ctx.beginPath();
+                    ctx.ellipse(bodyW * 0.14, -h * 0.58, bodyW * 0.18, h * 0.13, 0, 0, Math.PI * 2);
+                    ctx.fill();
+
+                    ctx.fillStyle = "rgba(239, 68, 68, 0.88)";
+                    ctx.beginPath();
+                    ctx.arc(bodyW * 0.24, -h * 0.46, Math.max(3, h * 0.075), 0, Math.PI * 2);
+                    ctx.fill();
+
+                    ctx.fillStyle = "rgba(245, 158, 11, 0.65)";
+                    ctx.beginPath();
+                    ctx.ellipse(-bodyW * 0.08, -h * 0.52, bodyW * 0.12, h * 0.1, 0, 0, Math.PI * 2);
+                    ctx.fill();
+
+                    ctx.fillStyle = "rgba(244, 114, 182, 0.85)";
+                    ctx.beginPath();
+                    ctx.arc(headX + bodyW * 0.08, headY - h * 0.02, Math.max(2.5, h * 0.05), 0, Math.PI * 2);
+                    ctx.fill();
+                }
+
+                ctx.restore();
+
+                if (gameState !== "TITLE") {
+                    drawAnimalBadge(a, sx, sy - h * 1.18, camZ, false);
+                }
+            }
+
+            function drawArticulatedLeg(hipX, hipY, footX, footY) {
+                const kneeX = (hipX + footX) * 0.5 + 2;
+                const kneeY = (hipY + footY) * 0.5;
+                ctx.beginPath();
+                ctx.moveTo(hipX, hipY);
+                ctx.lineTo(kneeX, kneeY);
+                ctx.lineTo(footX, footY);
+                ctx.stroke();
+            }
+
+            function drawAnimalBadge(a, sx, topY, camZ, isDowned) {
+                if (!a.spotted && !isDowned && a.alertLevel < 40) return;
+                ctx.save();
+                ctx.textAlign = "center";
+
+                if (isDowned) {
+                    ctx.font = "bold 11px sans-serif";
+                    ctx.fillStyle = "#4ade80";
+                    ctx.fillText("⬇ DOWNED: " + a.displayName + " (" + Math.round(camZ) + "m)", sx, topY);
+                    ctx.restore();
+                    return;
+                }
+
+                if (a.spotted) {
+                    const label = a.displayName + " • " + a.trophyTier.name.toUpperCase() + " (" + Math.round(camZ) + "m)";
+                    ctx.font = "bold 11px sans-serif";
+                    const tw = ctx.measureText(label).width + 14;
+                    ctx.fillStyle = "rgba(7, 15, 10, 0.86)";
+                    ctx.beginPath();
+                    ctx.roundRect(sx - tw * 0.5, topY - 14, tw, 18, 6);
+                    ctx.fill();
+
+                    ctx.strokeStyle = a.trophyTier.color;
+                    ctx.lineWidth = 1.2;
+                    ctx.stroke();
+
+                    ctx.fillStyle = a.trophyTier.color;
+                    ctx.fillText(label, sx, topY - 1);
+                } else if (a.alertLevel >= 40) {
+                    ctx.font = "bold 13px sans-serif";
+                    ctx.fillStyle = a.state === "FLEEING" ? "#ef4444" : "#facc15";
+                    ctx.fillText(a.state === "FLEEING" ? "!" : "?", sx, topY);
+                }
+                ctx.restore();
+            }
+
+            // ==========================================
+            // CRYSTAL-CLEAR SCOPE WITH CALIBRATED BDC PINS
+            // ==========================================
+            function drawScopeOverlay() {
+                const cx = viewW * 0.5;
+                const cy = viewH * 0.5;
+                const lensRad = Math.min(viewW, viewH) * 0.42;
+
+                ctx.save();
+                ctx.fillStyle = "#040806";
+                ctx.beginPath();
+                ctx.rect(0, 0, viewW, viewH);
+                ctx.arc(cx, cy, lensRad, 0, Math.PI * 2, true);
+                ctx.fill();
+
+                const rimGrad = ctx.createRadialGradient(cx, cy, lensRad * 0.88, cx, cy, lensRad);
+                rimGrad.addColorStop(0, "rgba(16, 185, 129, 0)");
+                rimGrad.addColorStop(1, "rgba(16, 185, 129, 0.16)");
+                ctx.fillStyle = rimGrad;
+                ctx.beginPath();
+                ctx.arc(cx, cy, lensRad, 0, Math.PI * 2);
+                ctx.fill();
+
+                ctx.strokeStyle = "#1e293b";
+                ctx.lineWidth = 10;
+                ctx.beginPath();
+                ctx.arc(cx, cy, lensRad, 0, Math.PI * 2);
+                ctx.stroke();
+
+                ctx.strokeStyle = "rgba(15, 23, 42, 0.85)";
+                ctx.lineWidth = 1.5;
+                ctx.beginPath();
+                ctx.moveTo(cx - lensRad, cy);
+                ctx.lineTo(cx + lensRad, cy);
+                ctx.moveTo(cx, cy - lensRad);
+                ctx.lineTo(cx, cy + lensRad);
+                ctx.stroke();
+
+                ctx.lineWidth = 4.2;
+                ctx.beginPath();
+                ctx.moveTo(cx - lensRad, cy);
+                ctx.lineTo(cx - lensRad * 0.48, cy);
+                ctx.moveTo(cx + lensRad * 0.48, cy);
+                ctx.lineTo(cx + lensRad, cy);
+                ctx.moveTo(cx, cy + lensRad * 0.52);
+                ctx.lineTo(cx, cy + lensRad);
+                ctx.stroke();
+
+                // Illuminated 50m Zero Red Center Dot
+                ctx.fillStyle = "#ef4444";
+                ctx.beginPath();
+                ctx.arc(cx, cy, 3.2, 0, Math.PI * 2);
+                ctx.fill();
+
+                // Dynamically calibrated BDC pins (100m, 150m, 200m, 250m, 300m) matching computeBulletDropMeters()
+                const rifle = RIFLE_TIERS[saveData.rifleLvl];
+                const fovRad = getCurrentFovRad();
+                const focalLen = (viewW * 0.5) / Math.max(0.05, Math.tan(fovRad * 0.5));
+                const bdcDistances = [100, 150, 200, 250, 300];
+
+                ctx.font = "bold 9px ui-monospace, monospace";
+                ctx.textAlign = "left";
+                for (let m = 0; m < bdcDistances.length; m++) {
+                    const distM = bdcDistances[m];
+                    const dropM = computeBulletDropMeters(distM, rifle.velocity);
+                    const pinOffsetPx = (dropM / distM) * focalLen;
+
+                    if (pinOffsetPx < lensRad - 16) {
+                        ctx.strokeStyle = "rgba(15, 23, 42, 0.92)";
+                        ctx.lineWidth = 2;
+                        ctx.beginPath();
+                        ctx.moveTo(cx - 8, cy + pinOffsetPx);
+                        ctx.lineTo(cx + 8, cy + pinOffsetPx);
+                        ctx.stroke();
+
+                        ctx.fillStyle = "#ef4444";
+                        ctx.beginPath();
+                        ctx.arc(cx, cy + pinOffsetPx, 2.2, 0, Math.PI * 2);
+                        ctx.fill();
+
+                        ctx.fillStyle = "#fde047";
+                        ctx.fillText(distM + "m", cx + 11, cy + pinOffsetPx + 3);
+                    }
+
+                    const windTick = (lensRad / 5.5) * (m + 1);
+                    if (windTick < lensRad - 14) {
+                        ctx.fillStyle = "#ef4444";
+                        ctx.beginPath();
+                        ctx.arc(cx - windTick, cy, 2.1, 0, Math.PI * 2);
+                        ctx.arc(cx + windTick, cy, 2.1, 0, Math.PI * 2);
+                        ctx.fill();
+                    }
+                }
+
+                const rangeM = getRangefinderDistance();
+                const rangeTxt = rangeM !== null ? rangeM + "m" : "---m";
+                ctx.font = "bold 12px ui-monospace, monospace";
+                ctx.fillStyle = "#fde047";
+                ctx.textAlign = "center";
+                ctx.fillText(
+                    "OPTIC " + player.zoom.toFixed(1) + "x • RNG: " + rangeTxt + " • " + (player.holdingBreath ? "X-RAY & STEADY" : "[F] HOLD BREATH & X-RAY"),
+                    cx,
+                    cy - lensRad + 28
+                );
+                ctx.restore();
+            }
+
+            function drawBinocularsOverlay() {
+                const cx = viewW * 0.5;
+                const cy = viewH * 0.5;
+                const r = Math.min(viewW, viewH) * 0.34;
+                const off = r * 0.62;
+
+                ctx.save();
+                ctx.fillStyle = "#040806";
+                ctx.beginPath();
+                ctx.rect(0, 0, viewW, viewH);
+                ctx.arc(cx - off, cy, r, 0, Math.PI * 2, true);
+                ctx.arc(cx + off, cy, r, 0, Math.PI * 2, true);
+                ctx.fill();
+
+                ctx.strokeStyle = "#22d3ee";
+                ctx.lineWidth = 1.5;
+                ctx.strokeRect(cx - 28, cy - 18, 56, 36);
+
+                const rangeM = getRangefinderDistance();
+                ctx.font = "bold 12px ui-monospace, monospace";
+                ctx.fillStyle = "#22d3ee";
+                ctx.textAlign = "center";
+                ctx.fillText(
+                    "BINOCULARS 5.0x • RANGE: " + (rangeM !== null ? rangeM + "m" : "---m") + " • [F] X-RAY VITALS",
+                    cx,
+                    cy - r + 24
+                );
+                ctx.restore();
+            }
+
+            function drawFirstPersonRifle() {
+                const bobX = Math.sin(player.swayPhase) * 7;
+                const bobY = Math.abs(Math.cos(player.swayPhase)) * 6 + player.recoilPitch * 0.45;
+                const rx = viewW * 0.72 + bobX;
+                const ry = viewH * 0.86 + bobY;
+
+                ctx.save();
+                ctx.translate(rx, ry);
+                ctx.rotate(-0.34);
+
+                ctx.fillStyle = "#5c3317";
+                ctx.beginPath();
+                ctx.roundRect(-45, -14, 150, 34, 8);
+                ctx.fill();
+
+                ctx.fillStyle = "#1e293b";
+                ctx.fillRect(-165, -16, 165, 11);
+
+                ctx.fillStyle = "#0f172a";
+                ctx.fillRect(-75, -34, 78, 12);
+                ctx.fillRect(-85, -36, 16, 16);
+                ctx.fillRect(-6, -36, 16, 16);
+                ctx.restore();
+            }
+
+            function drawHipCrosshair() {
+                const cx = viewW * 0.5;
+                const cy = viewH * 0.5;
+                const spread = 8 + (player.noise * 0.14);
+
+                ctx.save();
+                ctx.strokeStyle = "rgba(240, 253, 244, 0.85)";
+                ctx.lineWidth = 1.8;
+                ctx.beginPath();
+                ctx.moveTo(cx - spread - 7, cy);
+                ctx.lineTo(cx - spread, cy);
+                ctx.moveTo(cx + spread, cy);
+                ctx.lineTo(cx + spread + 7, cy);
+                ctx.moveTo(cx, cy - spread - 7);
+                ctx.lineTo(cx, cy - spread);
+                ctx.moveTo(cx, cy + spread);
+                ctx.lineTo(cx, cy + spread + 7);
+                ctx.stroke();
+                ctx.restore();
+            }
+
+            function renderCompass() {
+                const w = 280;
+                const h = 24;
+                const x = (viewW - w) * 0.5;
+                const y = 54;
+
+                ctx.save();
+                ctx.fillStyle = "rgba(8, 16, 11, 0.86)";
+                ctx.strokeStyle = "rgba(74, 222, 128, 0.32)";
+                ctx.lineWidth = 1;
+                ctx.beginPath();
+                ctx.roundRect(x, y, w, h, 8);
+                ctx.fill();
+                ctx.stroke();
+
+                const deg = (((player.yaw * 180) / Math.PI) % 360 + 360) % 360;
+                ctx.font = "bold 11px ui-monospace, monospace";
+                ctx.fillStyle = "#fde047";
+                ctx.textAlign = "center";
+                ctx.fillText("HDG " + Math.round(deg).toString().padStart(3, "0") + "°", x + w * 0.5, y + 16);
+                ctx.restore();
+            }
+
+            function renderHuntermateGPS() {
+                const size = 152;
+                const gx = viewW - size - 14;
+                const gy = 56;
+                const cx = gx + size * 0.5;
+                const cy = gy + size * 0.5;
+                const rad = size * 0.46;
+                const activeSchedule = TIME_PRESETS[timeModeIdx].schedule;
+
+                ctx.save();
+                ctx.fillStyle = "rgba(7, 16, 11, 0.92)";
+                ctx.strokeStyle = "rgba(74, 222, 128, 0.48)";
+                ctx.lineWidth = 2;
+                ctx.beginPath();
+                ctx.arc(cx, cy, rad + 4, 0, Math.PI * 2);
+                ctx.fill();
+                ctx.stroke();
+
+                ctx.beginPath();
+                ctx.arc(cx, cy, rad, 0, Math.PI * 2);
+                ctx.clip();
+
+                const mapScale = 0.44;
+                const ldx = (LAKE_CENTER.x - player.x) * mapScale;
+                const ldz = (LAKE_CENTER.z - player.z) * mapScale;
+                ctx.fillStyle = "rgba(37, 99, 235, 0.72)";
+                ctx.beginPath();
+                ctx.ellipse(cx + ldx, cy - ldz, LAKE_CENTER.rx * mapScale, LAKE_CENTER.rz * mapScale, 0, 0, Math.PI * 2);
+                ctx.fill();
+
+                // Need Zones (D = Drink, E = Eat, R = Rest)
+                ctx.font = "bold 9px sans-serif";
+                ctx.textAlign = "center";
+                for (let i = 0; i < needZones.length; i++) {
+                    const nz = needZones[i];
+                    const nzx = cx + (nz.x - player.x) * mapScale;
+                    const nzy = cy - (nz.z - player.z) * mapScale;
+                    const isActive = nz.type === activeSchedule;
+                    ctx.fillStyle = isActive ? "rgba(250, 204, 21, 0.34)" : "rgba(148, 163, 184, 0.16)";
+                    ctx.beginPath();
+                    ctx.arc(nzx, nzy, nz.radius * mapScale, 0, Math.PI * 2);
+                    ctx.fill();
+
+                    ctx.fillStyle = isActive ? "#fde047" : "#94a3b8";
+                    ctx.fillText(nz.code, nzx, nzy + 3);
+                }
+
+                // Blood trails on GPS
+                ctx.fillStyle = "#ef4444";
+                for (let i = 0; i < bloodTrails.length; i++) {
+                    const bt = bloodTrails[i];
+                    ctx.fillRect(cx + (bt.x - player.x) * mapScale - 1, cy - (bt.z - player.z) * mapScale - 1, 2.5, 2.5);
+                }
+
+                // Spotted & Downed Animals
+                for (let i = 0; i < animals.length; i++) {
+                    const a = animals[i];
+                    if (a.harvested || (!a.spotted && a.state !== "DOWNED")) continue;
+                    ctx.fillStyle = a.state === "DOWNED" ? "#4ade80" : a.trophyTier.color;
+                    ctx.beginPath();
+                    ctx.arc(cx + (a.x - player.x) * mapScale, cy - (a.z - player.z) * mapScale, 3.2, 0, Math.PI * 2);
+                    ctx.fill();
+                }
+
+                // Player Look Cone & Wind Vector
+                ctx.strokeStyle = "#fde047";
+                ctx.lineWidth = 1.6;
+                ctx.beginPath();
+                ctx.moveTo(cx, cy);
+                ctx.lineTo(cx + Math.sin(player.yaw) * 18, cy - Math.cos(player.yaw) * 18);
+                ctx.stroke();
+
+                ctx.strokeStyle = "#38bdf8";
+                ctx.beginPath();
+                ctx.moveTo(cx, cy);
+                ctx.lineTo(cx + Math.sin(wind.angle) * 24, cy - Math.cos(wind.angle) * 24);
+                ctx.stroke();
+
+                ctx.fillStyle = "#ffffff";
+                ctx.beginPath();
+                ctx.arc(cx, cy, 3, 0, Math.PI * 2);
+                ctx.fill();
+
+                ctx.restore();
+            }
+
+            // ==========================================
+            // 10. PROVEN INPUT HANDLERS & MAIN LOOP
+            // ==========================================
+            function enterTheWoods() {
+                try {
+                    audio.init();
+                } catch (e) {}
+
+                startModal.classList.add("hidden");
+                hudTop.classList.remove("hidden-ui");
+                stealthStrip.classList.remove("hidden-ui");
+                hudBottom.classList.remove("hidden-ui");
+
+                gameState = "PLAYING";
+                player.ammo = RIFLE_TIERS[saveData.rifleLvl].magSize;
+                lastTime = performance.now();
+                updateHUD();
+
+                try {
+                    window.focus();
+                    canvas.focus();
+                    if (canvas && canvas.requestPointerLock) {
+                        const lockPromise = canvas.requestPointerLock();
+                        if (lockPromise && typeof lockPromise.catch === "function") {
+                            lockPromise.catch(function () {});
+                        }
+                    }
+                } catch (e) {}
+            }
+
+            // Reset keys on window blur so movement never gets stuck
+            window.addEventListener("blur", function () {
+                for (const k in keys) delete keys[k];
+                for (const tk in touchKeys) delete touchKeys[tk];
+                player.holdingBreath = false;
+            });
+
+            window.addEventListener("keydown", function (e) {
+                const kLower = (e.key || "").toLowerCase();
+                keys[kLower] = true;
+                keys[e.code] = true;
+
+                if (["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight", "Space"].includes(e.code)) {
+                    e.preventDefault();
+                }
+
+                if (gameState === "TITLE" && (e.code === "Enter" || e.code === "Space")) {
+                    enterTheWoods();
+                    return;
+                }
+
+                if (kLower === "u" || e.code === "KeyU") {
+                    if (gameState === "PLAYING" || gameState === "LODGE") openLodgeModal();
+                    return;
+                }
+                if (gameState === "INSPECT" && (kLower === "e" || e.code === "Enter" || e.code === "Space")) {
+                    finalizeHarvestClaim();
+                    return;
+                }
+                if (gameState !== "PLAYING") return;
+
+                if (kLower === "q" || kLower === "z") toggleScope();
+                else if (kLower === "b") toggleBinoculars();
+                else if (kLower === "m") toggleGps();
+                else if (kLower === "t") spotAnimalInCrosshair(true);
+                else if (kLower === "e") {
+                    if (nearbyDownedAnimal) openHarvestInspection(nearbyDownedAnimal);
+                    else spotAnimalInCrosshair(true);
+                } else if (kLower === "c") {
+                    player.crouching = !player.crouching;
+                    updateHUD();
+                } else if (kLower === "x") {
+                    player.autoWalk = !player.autoWalk;
+                    updateHUD();
+                    showToast(player.autoWalk ? "Auto-Walk Engaged [X]" : "Auto-Walk Disengaged");
+                } else if (kLower === "g") {
+                    applyScentSpray();
+                } else if (kLower === "l") {
+                    cycleTimeOfDay();
+                } else if (kLower === "f") {
+                    if (player.scoped || player.binoActive) player.holdingBreath = true;
+                } else if (e.code === "Digit1") useAnimalCaller("buck");
+                else if (e.code === "Digit2") useAnimalCaller("elk");
+                else if (e.code === "Digit3") useAnimalCaller("predator");
+                else if (kLower === "r") reloadRifle();
+                else if (e.code === "Space") {
+                    fireRifle();
+                } else if (e.code === "Equal" || e.code === "NumpadAdd") adjustScopeZoom(1);
+                else if (e.code === "Minus" || e.code === "NumpadSubtract") adjustScopeZoom(-1);
+            });
+
+            window.addEventListener("keyup", function (e) {
+                const kLower = (e.key || "").toLowerCase();
+                keys[kLower] = false;
+                keys[e.code] = false;
+                if (kLower === "f" || e.code === "KeyF") {
+                    player.holdingBreath = false;
+                }
+            });
+
+            // Pointer Lock + Fallback Click-Drag & Hover-Steer Mouse Look
+            canvas.addEventListener("mousemove", function (e) {
+                if (gameState !== "PLAYING") return;
+                const sens = player.scoped ? (0.0018 / Math.max(1, player.zoom * 0.45)) : 0.0032;
+
+                if (document.pointerLockElement === canvas) {
+                    player.yaw += e.movementX * sens;
+                    player.pitch = Math.max(-180, Math.min(180, player.pitch - e.movementY * (player.scoped ? 0.5 : 0.9)));
+                } else {
+                    if (lastMouseX !== null) {
+                        const dx = e.clientX - lastMouseX;
+                        const dy = e.clientY - lastMouseY;
+                        if (isMouseDragging) {
+                            dragMovedDist += Math.hypot(dx, dy);
+                        }
+                        const mult = isMouseDragging ? 1.85 : 1.35;
+                        player.yaw += dx * sens * mult;
+                        player.pitch = Math.max(-180, Math.min(180, player.pitch - dy * 0.85));
+                    }
+                    lastMouseX = e.clientX;
+                    lastMouseY = e.clientY;
+                }
+            });
+
+            canvas.addEventListener("pointerdown", function (e) {
+                if (gameState !== "PLAYING") return;
+                try {
+                    window.focus();
+                    canvas.focus();
+                    audio.init();
+                } catch (err) {}
+
+                lastMouseX = e.clientX;
+                lastMouseY = e.clientY;
+
+                if (e.button === 0) {
+                    isMouseDragging = true;
+                    dragMovedDist = 0;
+                    if (document.pointerLockElement === canvas) {
+                        if (nearbyDownedAnimal) openHarvestInspection(nearbyDownedAnimal);
+                        else fireRifle();
+                    } else {
+                        try {
+                            if (canvas.requestPointerLock) {
+                                const p = canvas.requestPointerLock();
+                                if (p && typeof p.catch === "function") p.catch(function () {});
+                            }
+                        } catch (err) {}
+                    }
+                } else if (e.button === 2) {
+                    toggleScope();
+                }
+            });
+
+            window.addEventListener("pointerup", function (e) {
+                if (e.button === 0) {
+                    if (gameState === "PLAYING" && isMouseDragging && document.pointerLockElement !== canvas && dragMovedDist < 6) {
+                        if (nearbyDownedAnimal) openHarvestInspection(nearbyDownedAnimal);
+                        else fireRifle();
+                    }
+                    isMouseDragging = false;
+                }
+            });
+
+            canvas.addEventListener("wheel", function (e) {
+                if (gameState === "PLAYING" && player.scoped) {
+                    e.preventDefault();
+                    adjustScopeZoom(e.deltaY < 0 ? 1 : -1);
+                }
+            }, { passive: false });
+
+            canvas.addEventListener("contextmenu", function (e) { e.preventDefault(); });
+
+            // Touch swipe aim on canvas
+            canvas.addEventListener("touchstart", function (e) {
+                if (e.touches.length > 0) {
+                    lastMouseX = e.touches[0].clientX;
+                    lastMouseY = e.touches[0].clientY;
+                }
+            }, { passive: true });
+
+            canvas.addEventListener("touchmove", function (e) {
+                if (gameState !== "PLAYING" || e.touches.length === 0) return;
+                const t = e.touches[0];
+                if (lastMouseX !== null) {
+                    const sens = player.scoped ? 0.002 : 0.0045;
+                    player.yaw += (t.clientX - lastMouseX) * sens;
+                    player.pitch = Math.max(-180, Math.min(180, player.pitch - (t.clientY - lastMouseY) * 0.9));
+                }
+                lastMouseX = t.clientX;
+                lastMouseY = t.clientY;
+            }, { passive: true });
+
+            // Compact Touch / Click D-Pad bindings
+            document.querySelectorAll(".dpad-btn").forEach(function (btn) {
+                const k = btn.getAttribute("data-key");
+                const press = function (e) {
+                    e.preventDefault();
+                    touchKeys[k] = true;
+                    btn.classList.add("pressed");
+                    canvas.focus();
+                };
+                const release = function (e) {
+                    e.preventDefault();
+                    touchKeys[k] = false;
+                    btn.classList.remove("pressed");
+                };
+                btn.addEventListener("pointerdown", press);
+                btn.addEventListener("pointerup", release);
+                btn.addEventListener("pointerleave", release);
+                btn.addEventListener("pointercancel", release);
+            });
+
+            // HUD & Modal Button Bindings
+            document.getElementById("btnScope").addEventListener("click", function () { toggleScope(); canvas.focus(); });
+            document.getElementById("btnBino").addEventListener("click", function () { toggleBinoculars(); canvas.focus(); });
+            document.getElementById("btnSpot").addEventListener("click", function () {
+                if (nearbyDownedAnimal) openHarvestInspection(nearbyDownedAnimal);
+                else spotAnimalInCrosshair(true);
+                canvas.focus();
+            });
+            document.getElementById("btnCrouch").addEventListener("click", function () {
+                player.crouching = !player.crouching;
+                updateHUD();
+                canvas.focus();
+            });
+            document.getElementById("btnAutoWalk").addEventListener("click", function () {
+                player.autoWalk = !player.autoWalk;
+                updateHUD();
+                canvas.focus();
+            });
+            document.getElementById("btnScent").addEventListener("click", function () { applyScentSpray(); canvas.focus(); });
+            document.getElementById("btnCallBuck").addEventListener("click", function () { useAnimalCaller("buck"); canvas.focus(); });
+            document.getElementById("btnCallElk").addEventListener("click", function () { useAnimalCaller("elk"); canvas.focus(); });
+            document.getElementById("btnCallPred").addEventListener("click", function () { useAnimalCaller("predator"); canvas.focus(); });
+            document.getElementById("btnBreath").addEventListener("click", function () {
+                if (player.scoped || player.binoActive) player.holdingBreath = !player.holdingBreath;
+                canvas.focus();
+            });
+
+            document.getElementById("btnToggleGps").addEventListener("click", function () { toggleGps(); canvas.focus(); });
+            document.getElementById("btnTimeCycle").addEventListener("click", function () { cycleTimeOfDay(); canvas.focus(); });
+            document.getElementById("btnZoomIn").addEventListener("click", function () { adjustScopeZoom(1); canvas.focus(); });
+            document.getElementById("btnZoomOut").addEventListener("click", function () { adjustScopeZoom(-1); canvas.focus(); });
+            document.getElementById("btnOpenLodge").addEventListener("click", openLodgeModal);
+            document.getElementById("btnCloseLodge").addEventListener("click", openLodgeModal);
+            document.getElementById("btnConfirmHarvest").addEventListener("click", finalizeHarvestClaim);
+            actionPrompt.addEventListener("click", function () {
+                if (nearbyDownedAnimal) openHarvestInspection(nearbyDownedAnimal);
+            });
+
+            document.getElementById("btnMute").addEventListener("click", function (e) {
+                audio.init();
+                const muted = audio.toggleMute();
+                e.target.textContent = muted ? "🔇" : "🔊";
+                canvas.focus();
+            });
+
+            document.getElementById("btnStartHunt").addEventListener("click", enterTheWoods);
+
+            function mainLoop(timestamp) {
+                if (!lastTime) lastTime = timestamp;
+                const dt = Math.min(0.05, Math.max(0.001, (timestamp - lastTime) * 0.001));
+                lastTime = timestamp;
+
+                try {
+                    updateSimulation(dt);
+                    renderScene();
+                } catch (err) {
+                    console.error("Droptine frame error:", err);
+                }
+
+                requestAnimationFrame(mainLoop);
+            }
+
+            window.addEventListener("resize", resizeCanvas);
+            resizeCanvas();
+            populateWilderness();
+            updateHUD();
+            requestAnimationFrame(mainLoop);
+        })();
+    </script>
+</body>
+</html>
